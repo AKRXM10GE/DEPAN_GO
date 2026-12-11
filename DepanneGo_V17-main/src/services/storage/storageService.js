@@ -53,5 +53,10 @@ export const storageService = {
     } catch {
       // ignore
     }
+  },
+
+  clearSession() {
+    this.clearAuthTokens();
+    this.clearAppState();
   }
 };

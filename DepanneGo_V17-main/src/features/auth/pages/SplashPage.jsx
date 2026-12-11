@@ -1,14 +1,20 @@
 import React, { useEffect } from 'react';
 import { CarFront } from 'lucide-react';
+import { getDefaultRouteForRole } from '../../../app/routes/routeConfig.js';
+import { useAuth } from '../../../context/AuthContext.jsx';
 import { useNavigation } from '../../../context/NavigationContext.jsx';
 
 export default function SplashPage() {
+  const { isAuthenticated, isHydratingAuth, role } = useAuth();
   const { setScreen } = useNavigation();
 
   useEffect(() => {
-    const t = setTimeout(() => setScreen('onboarding'), 1600);
+    if (isHydratingAuth) return undefined;
+    const t = setTimeout(() => {
+      setScreen(isAuthenticated ? getDefaultRouteForRole(role) : 'onboarding');
+    }, 1200);
     return () => clearTimeout(t);
-  }, [setScreen]);
+  }, [isHydratingAuth, isAuthenticated, role, setScreen]);
 
   return (
     <div className="splash">

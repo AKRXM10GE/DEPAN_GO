@@ -3,7 +3,6 @@ import { ArrowLeft, Bell, ChevronRight, LogOut, Menu, X } from 'lucide-react';
 import Logo from '../../components/common/Logo.jsx';
 import ThemeSwitch from '../../components/common/ThemeSwitch.jsx';
 import { getNavItemsByRole } from '../../constants/navigation.js';
-import { ALL_ROLES } from '../../constants/roles.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useNavigation } from '../../context/NavigationContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -55,9 +54,9 @@ export function PageHeader({ title, backTarget = null, headerClass = '', backCla
 }
 
 export default function AppLayout({ isAuthOrIntro, children }) {
-  const { role, setRole, logout } = useAuth();
-  const { screen, menuOpen, setMenuOpen, go, navigateByRole } = useNavigation();
-  const { toast, notify } = useToast();
+  const { role, logout } = useAuth();
+  const { screen, menuOpen, setMenuOpen, go } = useNavigation();
+  const { toast } = useToast();
   const navItems = getNavItemsByRole(role);
 
   useEffect(() => {
@@ -96,29 +95,11 @@ export default function AppLayout({ isAuthOrIntro, children }) {
             })}
           </nav>
 
-          <div className="sidebar-section-title">CHANGER D’ESPACE</div>
-          <div className="sidebar-roles">
-            {ALL_ROLES.map((r) => (
-              <button
-                type="button"
-                key={r}
-                className={`sidebar-role-btn ${role === r ? 'selected' : ''}`}
-                onClick={() => {
-                  setRole(r);
-                  navigateByRole(r);
-                  notify(`Espace ${r} activé`);
-                }}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-
           <button
             type="button"
             className="sidebar-logout"
-            onClick={() => {
-              logout();
+            onClick={async () => {
+              await logout();
               go('login');
             }}
           >
@@ -170,22 +151,6 @@ export default function AppLayout({ isAuthOrIntro, children }) {
             <div className="drawer-theme">
               <ThemeSwitch />
             </div>
-            <div className="role-label">ESPACE UTILISATEUR</div>
-            {ALL_ROLES.map((r) => (
-              <button
-                type="button"
-                key={r}
-                className={`role-option ${role === r ? 'role-selected' : ''}`}
-                onClick={() => {
-                  setRole(r);
-                  navigateByRole(r);
-                  notify(`Espace ${r} sélectionné`);
-                }}
-              >
-                {r}
-                <ChevronRight size={16} />
-              </button>
-            ))}
             <div className="role-label">NAVIGATION</div>
             {navItems.map((item) => (
               <button type="button" className="drawer-link" key={item.id} onClick={() => go(item.id)}>
@@ -196,9 +161,9 @@ export default function AppLayout({ isAuthOrIntro, children }) {
             <button
               type="button"
               className="logout"
-              onClick={() => {
+              onClick={async () => {
                 setMenuOpen(false);
-                logout();
+                await logout();
                 go('login');
               }}
             >

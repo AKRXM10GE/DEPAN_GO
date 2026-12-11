@@ -4,8 +4,7 @@ import AuthLayout from '../../../app/layouts/AuthLayout.jsx';
 import Field from '../../../components/forms/Field.jsx';
 import PrimaryButton from '../../../components/ui/PrimaryButton.jsx';
 import { ALGIERS_PLACES } from '../../../constants/algiersPlaces.js';
-import { ALL_ROLES, ROLES, isWorkerRole } from '../../../constants/roles.js';
-import { useAppData } from '../../../context/AppDataContext.jsx';
+import { PUBLIC_SIGNUP_ROLES, ROLES, isWorkerRole } from '../../../constants/roles.js';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { useNavigation } from '../../../context/NavigationContext.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
@@ -13,49 +12,58 @@ import AuthSideBanner from '../components/AuthSideBanner.jsx';
 import { authService } from '../services/authService.js';
 
 export default function SignupPage() {
-  const { role, setRole, setUserProfile, setIsAuthenticated } = useAuth();
-  const { createPro } = useAppData();
+  const { role, setRole, applyAuthenticatedUser } = useAuth();
   const { go, navigateByRole } = useNavigation();
   const { notify } = useToast();
+
+  const selectedSignupRole = PUBLIC_SIGNUP_ROLES.includes(role) ? role : ROLES.DRIVER;
 
   const [form, setForm] = useState({
     name: '',
     email: '',
     password: '',
+    passwordConfirm: '',
     phone: '+213 55 50 00 00 00',
     commune: 'Alger Centre',
     acceptedTerms: true
   });
+  const [submitting, setSubmitting] = useState(false);
 
   const updateForm = (key) => (e) => setForm((v) => ({ ...v, [key]: e.target.value }));
 
   const handleSignup = async (e) => {
     if (e) e.preventDefault();
-    if (!form.name.trim() || !form.email.trim() || !form.password.trim()) {
+    if (!form.name.trim() || !form.email.trim() || !form.password) {
       notify('Veuillez remplir tous les champs obligatoires.');
       return;
     }
-
-    const res = await authService.signup({ ...form, selectedRole: role });
-    if (isWorkerRole(role)) {
-      createPro({
-        name: res.name,
-        roleLabel: role,
-        phone: res.phone,
-        email: res.email,
-        commune: res.commune || ALGIERS_PLACES[0].name
-      });
+    if (form.password !== form.passwordConfirm) {
+      notify('Les mots de passe ne correspondent pas.');
+      return;
+    }
+    if (!form.acceptedTerms) {
+      notify("Veuillez accepter les conditions d'utilisation.");
+      return;
     }
 
-    setUserProfile((prev) => ({
-      ...prev,
-      name: res.name,
-      email: res.email,
-      phone: res.phone || prev.phone
-    }));
-    setIsAuthenticated(true);
-    navigateByRole(role);
-    notify(`Bienvenue ${res.name} ! Compte ${role} créé.`);
+    setSubmitting(true);
+    try {
+      const res = await authService.signup({
+        name: form.name,
+        email: form.email,
+        password: form.password,
+        passwordConfirm: form.passwordConfirm,
+        phone: form.phone,
+        selectedRole: selectedSignupRole
+      });
+      applyAuthenticatedUser(res.user, res.tokens);
+      navigateByRole(res.role);
+      notify(`Bienvenue ${res.user?.full_name || form.name} ! Compte ${res.role} créé.`);
+    } catch (error) {
+      notify(error?.message || "Impossible de créer le compte.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -66,12 +74,12 @@ export default function SignupPage() {
         <h1>Créer un compte</h1>
         <p className="muted">Choisissez votre rôle et complétez vos informations.</p>
 
-        <div className="role-pills four-roles">
-          {ALL_ROLES.map((r) => (
+        <div className="role-pills">
+          {PUBLIC_SIGNUP_ROLES.map((r) => (
             <button
               type="button"
               key={r}
-              className={role === r ? 'selected' : ''}
+              className={selectedSignupRole === r ? 'selected' : ''}
               onClick={() => setRole(r)}
             >
               {r}
@@ -106,7 +114,14 @@ export default function SignupPage() {
             value={form.password}
             onChange={updateForm('password')}
           />
-          {isWorkerRole(role) && (
+          <Field
+            label="CONFIRMER LE MOT DE PASSE"
+            placeholder="••••••••••••"
+            type="password"
+            value={form.passwordConfirm}
+            onChange={updateForm('passwordConfirm')}
+          />
+          {isWorkerRole(selectedSignupRole) && (
             <label className="field">
               <span>COMMUNE D’INTERVENTION (ALGER)</span>
               <select className="field-select" value={form.commune} onChange={updateForm('commune')}>
@@ -117,7 +132,7 @@ export default function SignupPage() {
                 ))}
               </select>
               <small className="field-hint">
-                Votre profil apparaîtra dans la liste des {role === ROLES.MECHANIC ? 'mécaniciens' : 'dépanneurs'} et sur la carte.
+                Votre profil sera créé en attente de validation par un administrateur.
               </small>
             </label>
           )}
@@ -129,8 +144,8 @@ export default function SignupPage() {
             />
             <span>J'accepte les conditions d'utilisation et la politique de confidentialité.</span>
           </label>
-          <PrimaryButton type="submit">
-            Créer le compte <ArrowRight size={17} />
+          <PrimaryButton type="submit" disabled={submitting}>
+            {submitting ? 'Création...' : 'Créer le compte'} <ArrowRight size={17} />
           </PrimaryButton>
         </form>
 

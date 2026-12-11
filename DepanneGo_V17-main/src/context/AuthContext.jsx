@@ -1,49 +1,132 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
-import { ROLES } from '../constants/roles.js';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { ROLES, toFrontendRole } from '../constants/roles.js';
+import { authService } from '../features/auth/services/authService.js';
+import { apiClient } from '../services/api/apiClient.js';
 import { DEFAULT_USER_AVATAR } from '../services/api/mockData.js';
 import { storageService } from '../services/storage/storageService.js';
 import { getFirstName, getInitials } from '../utils/formatters.js';
 
+const EMPTY_USER_PROFILE = {
+  id: null,
+  name: '',
+  email: '',
+  phone: '',
+  vehicle: '',
+  avatar: DEFAULT_USER_AVATAR,
+  notificationsEnabled: true
+};
+
+const EMPTY_ADMIN_PROFILE = {
+  id: null,
+  name: '',
+  email: '',
+  phone: ''
+};
+
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const saved = useMemo(() => storageService.loadAppState(), []);
-
-  const [role, setRole] = useState(saved.role || ROLES.DRIVER);
+  const [role, setRole] = useState(ROLES.DRIVER);
   const [authTokens, setAuthTokensState] = useState(() => storageService.getAuthTokens());
-  const [isAuthenticated, setIsAuthenticated] = useState(true); // mode démo tant que le backend JWT n'est pas connecté
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isHydratingAuth, setIsHydratingAuth] = useState(() => {
+    const tokens = storageService.getAuthTokens();
+    return Boolean(tokens?.access || tokens?.refresh);
+  });
 
-  const [userProfile, setUserProfile] = useState(
-    saved.userProfile || {
-      name: 'Utilisateur Dépanne Go',
-      email: 'client@depannego.dz',
-      phone: '+213 55 50 00 00 00',
-      vehicle: 'Renault Clio · 2018 · 00123-118-35',
-      avatar: DEFAULT_USER_AVATAR,
-      notificationsEnabled: true
-    }
-  );
+  const [userProfile, setUserProfile] = useState(EMPTY_USER_PROFILE);
+  const [adminProfile, setAdminProfile] = useState(EMPTY_ADMIN_PROFILE);
 
-  const [adminProfile, setAdminProfile] = useState(
-    saved.adminProfile || {
-      name: 'Administrateur Général',
-      email: 'admin@depannego.dz',
-      phone: '+213 21 00 00 00'
-    }
-  );
-
-  const setTokens = (tokens) => {
+  const setTokens = useCallback((tokens) => {
     setAuthTokensState(tokens);
     storageService.setAuthTokens(tokens);
-  };
+  }, []);
 
-  const logout = () => {
-    setTokens(null);
+  const resetAuthState = useCallback(() => {
+    setAuthTokensState(null);
     setIsAuthenticated(false);
-  };
+    setRole(ROLES.DRIVER);
+    setUserProfile(EMPTY_USER_PROFILE);
+    setAdminProfile(EMPTY_ADMIN_PROFILE);
+  }, []);
 
-  const firstName = useMemo(() => getFirstName(userProfile.name), [userProfile.name]);
-  const userInitials = useMemo(() => getInitials(userProfile.name), [userProfile.name]);
+  const applyAuthenticatedUser = useCallback((user, tokens = null) => {
+    if (!user) return;
+    const frontendRole = toFrontendRole(user.role);
+    setRole(frontendRole);
+    setIsAuthenticated(true);
+
+    if (tokens) {
+      setAuthTokensState(tokens);
+    } else {
+      setAuthTokensState(storageService.getAuthTokens());
+    }
+
+    setUserProfile((prev) => ({
+      ...prev,
+      id: user.id || prev.id,
+      name: user.full_name || '',
+      email: user.email || '',
+      phone: user.phone || '',
+      avatar: user.avatar || DEFAULT_USER_AVATAR
+    }));
+
+    if (frontendRole === ROLES.ADMIN) {
+      setAdminProfile({
+        id: user.id || null,
+        name: user.full_name || '',
+        email: user.email || '',
+        phone: user.phone || ''
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    apiClient.setAuthFailureHandler(() => {
+      resetAuthState();
+    });
+    return () => apiClient.setAuthFailureHandler(null);
+  }, [resetAuthState]);
+
+  useEffect(() => {
+    let active = true;
+    const tokens = storageService.getAuthTokens();
+
+    if (!tokens?.access && !tokens?.refresh) {
+      setIsHydratingAuth(false);
+      return undefined;
+    }
+
+    (async () => {
+      try {
+        const { user } = await authService.getMe();
+        if (active) {
+          applyAuthenticatedUser(user, storageService.getAuthTokens());
+        }
+      } catch {
+        storageService.clearSession();
+        if (active) {
+          resetAuthState();
+        }
+      } finally {
+        if (active) {
+          setIsHydratingAuth(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [applyAuthenticatedUser, resetAuthState]);
+
+  const logout = useCallback(async () => {
+    await authService.logout();
+    resetAuthState();
+  }, [resetAuthState]);
+
+  const firstName = useMemo(() => getFirstName(userProfile.name || 'Utilisateur'), [userProfile.name]);
+  const userInitials = useMemo(() => getInitials(userProfile.name || 'U'), [userProfile.name]);
 
   return (
     <AuthContext.Provider
@@ -51,9 +134,11 @@ export function AuthProvider({ children }) {
         role,
         setRole,
         isAuthenticated,
+        isHydratingAuth,
         setIsAuthenticated,
         authTokens,
         setTokens,
+        applyAuthenticatedUser,
         logout,
         userProfile,
         setUserProfile,

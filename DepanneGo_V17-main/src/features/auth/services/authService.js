@@ -1,66 +1,80 @@
-import { ROLES } from '../../../constants/roles.js';
-import { apiClient, isApiConfigured } from '../../../services/api/apiClient.js';
+import { ROLES, toBackendRole, toFrontendRole } from '../../../constants/roles.js';
+import { apiClient } from '../../../services/api/apiClient.js';
 import { storageService } from '../../../services/storage/storageService.js';
 
-/**
- * Service d'authentification.
- * Utilise le mode mock local tant que VITE_API_BASE_URL n'est pas configuré,
- * puis basculera vers les endpoints JWT Django REST Framework.
- */
 export const authService = {
-  async login({ email, password, selectedRole }) {
-    if (isApiConfigured()) {
-      const data = await apiClient.post('/auth/login/', { email, password, role: selectedRole });
-      if (data?.tokens) {
-        storageService.setAuthTokens(data.tokens);
-      }
-      return data;
-    }
+  async login({ email, password }) {
+    const data = await apiClient.post(
+      '/auth/login/',
+      {
+        email: email.trim().toLowerCase(),
+        password
+      },
+      { skipAuth: true }
+    );
 
-    const detectedRole = email.toLowerCase().includes('admin') ? ROLES.ADMIN : selectedRole;
-    let formattedName = '';
-    if (email.trim()) {
-      const rawPrefix = email.trim().split('@')[0].replace(/[._-]+/g, ' ');
-      formattedName = rawPrefix
-        .split(' ')
-        .filter(Boolean)
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ');
-    }
+    const tokens = {
+      access: data.access,
+      refresh: data.refresh
+    };
+    storageService.setAuthTokens(tokens);
 
     return {
-      role: detectedRole,
-      name: formattedName,
-      email: email.trim()
+      tokens,
+      user: data.user,
+      role: toFrontendRole(data.user?.role)
     };
   },
 
-  async signup({ name, email, password, phone, commune, selectedRole }) {
-    if (isApiConfigured()) {
-      const data = await apiClient.post('/auth/register/', {
-        name,
-        email,
+  async signup({ name, email, password, passwordConfirm, phone, selectedRole }) {
+    if (selectedRole === ROLES.ADMIN) {
+      throw new Error("L'inscription publique en tant qu'administrateur n'est pas autorisée.");
+    }
+
+    const data = await apiClient.post(
+      '/auth/register/',
+      {
+        email: email.trim().toLowerCase(),
         password,
-        phone,
-        commune,
-        role: selectedRole
-      });
-      if (data?.tokens) {
-        storageService.setAuthTokens(data.tokens);
-      }
-      return data;
-    }
+        password_confirm: passwordConfirm,
+        full_name: name.trim(),
+        phone: (phone || '').trim(),
+        role: toBackendRole(selectedRole)
+      },
+      { skipAuth: true }
+    );
+
+    const tokens = {
+      access: data.access,
+      refresh: data.refresh
+    };
+    storageService.setAuthTokens(tokens);
 
     return {
-      role: selectedRole,
-      name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      commune
+      tokens,
+      user: data.user,
+      role: toFrontendRole(data.user?.role)
     };
   },
 
-  logout() {
-    storageService.clearAuthTokens();
+  async getMe() {
+    const user = await apiClient.get('/auth/me/');
+    return {
+      user,
+      role: toFrontendRole(user?.role)
+    };
+  },
+
+  async logout() {
+    const tokens = storageService.getAuthTokens();
+    try {
+      if (tokens?.refresh) {
+        await apiClient.post('/auth/logout/', { refresh: tokens.refresh });
+      }
+    } catch {
+      // Always clear local session even if token was already expired/blacklisted
+    } finally {
+      storageService.clearSession();
+    }
   }
 };

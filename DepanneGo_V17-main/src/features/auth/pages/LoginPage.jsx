@@ -11,29 +11,32 @@ import AuthSideBanner from '../components/AuthSideBanner.jsx';
 import { authService } from '../services/authService.js';
 
 export default function LoginPage() {
-  const { role, setRole, setUserProfile, setIsAuthenticated } = useAuth();
+  const { role, setRole, applyAuthenticatedUser } = useAuth();
   const { go, navigateByRole } = useNavigation();
   const { notify } = useToast();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const handleLogin = async (e) => {
     if (e) e.preventDefault();
-    const res = await authService.login({ email, password, selectedRole: role });
-    setRole(res.role);
-    setIsAuthenticated(true);
-
-    if (res.name) {
-      setUserProfile((prev) => ({
-        ...prev,
-        name: res.name,
-        email: res.email || prev.email
-      }));
+    if (!email.trim() || !password) {
+      notify('Veuillez saisir votre email et votre mot de passe.');
+      return;
     }
 
-    navigateByRole(res.role);
-    notify(`Bienvenue sur Dépanne Go (${res.role})`);
+    setSubmitting(true);
+    try {
+      const res = await authService.login({ email, password });
+      applyAuthenticatedUser(res.user, res.tokens);
+      navigateByRole(res.role);
+      notify(`Bienvenue sur Dépanne Go (${res.role})`);
+    } catch (error) {
+      notify(error?.message || 'Identifiants invalides.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -78,12 +81,12 @@ export default function LoginPage() {
           <button
             type="button"
             className="text-link right"
-            onClick={() => notify('Un lien de réinitialisation a été envoyé sur votre email.')}
+            onClick={() => notify('Veuillez contacter le support pour réinitialiser votre mot de passe.')}
           >
             OUBLIÉ ?
           </button>
-          <PrimaryButton type="submit">
-            Connecter ({role}) <ArrowRight size={17} />
+          <PrimaryButton type="submit" disabled={submitting}>
+            {submitting ? 'Connexion...' : `Connecter (${role})`} <ArrowRight size={17} />
           </PrimaryButton>
         </form>
 
