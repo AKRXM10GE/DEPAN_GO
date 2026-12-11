@@ -10,6 +10,11 @@ from apps.accounts.models import User
 from apps.common.choices import ApprovalStatus
 from apps.depanneurs.models import DepanneurProfile
 from apps.mechanics.models import MechanicProfile
+from apps.messaging.services import ensure_conversation_for_request
+from apps.notifications.services import (
+    notify_request_created,
+    notify_request_status_changed,
+)
 from apps.tracking.services import record_tracking_event
 
 from .choices import (
@@ -163,6 +168,9 @@ def create_service_request(
             note="Service request created.",
         )
 
+        ensure_conversation_for_request(service_request)
+        transaction.on_commit(lambda: notify_request_created(service_request))
+
     return service_request
 
 
@@ -226,6 +234,10 @@ def transition_request_status(*, service_request_id, actor_user, new_status, not
             service_request=service_request,
             step_label=new_status,
             note=note or f"Status updated to {new_status}.",
+        )
+
+        transaction.on_commit(
+            lambda: notify_request_status_changed(service_request, new_status)
         )
 
     return service_request
