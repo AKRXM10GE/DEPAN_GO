@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520">
+  <defs>
+    <radialGradient id="g1" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#00E38F" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#10131A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="neon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#53FFAB"/>
+      <stop offset="100%" stop-color="#00E38F"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="520" fill="#121821"/>
+  <circle cx="400" cy="240" r="240" fill="url(#g1)"/>
+  <path d="M160 330 L215 245 Q235 220 275 220 L515 220 Q555 220 580 250 L640 325 Q655 340 645 360 L155 360 Q145 345 160 330 Z" fill="#16222B" stroke="url(#neon)" stroke-width="4"/>
+  <path d="M245 235 L280 280 L520 280 L550 235 Z" fill="#0E151C" stroke="#53FFAB" stroke-width="2.5"/>
+  <circle cx="255" cy="360" r="46" fill="#0B0F14" stroke="#53FFAB" stroke-width="5"/>
+  <circle cx="255" cy="360" r="20" fill="#00E38F"/>
+  <circle cx="545" cy="360" r="46" fill="#0B0F14" stroke="#53FFAB" stroke-width="5"/>
+  <circle cx="545" cy="360" r="20" fill="#00E38F"/>
+  <rect x="285" y="425" width="230" height="36" rx="18" fill="#16342B" stroke="#53FFAB" stroke-width="1.5"/>
+  <text x="400" y="448" fill="#53FFAB" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700" text-anchor="middle" letter-spacing="1.5">DIAGNOSTIC &amp; REMORQUAGE 24/7</text>
+</svg>

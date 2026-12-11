@@ -1,0 +1,11 @@
+{
+  "name": "Dépanne Go",
+  "short_name": "Dépanne Go",
+  "description": "Assistance routière et dépannage à proximité",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#10131A",
+  "theme_color": "#10131A",
+  "icons": []
+}
