@@ -1,0 +1,98 @@
+Warning: Permanently added '[127.0.0.1]:2221' (ED25519) to the list of known hosts.
+=== vm1-infra hostname & ip a ===
+infra
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+2: enp0s3: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    inet 10.0.2.15/24 metric 100 brd 10.0.2.255 scope global dynamic enp0s3
+       valid_lft 85254sec preferred_lft 85254sec
+3: enp0s8: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    inet 192.168.56.11/24 brd 192.168.56.255 scope global enp0s8
+       valid_lft forever preferred_lft forever
+4: docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default 
+    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
+       valid_lft forever preferred_lft forever
+5: br-cccbe7dd931c: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default 
+    inet 172.18.0.1/16 brd 172.18.255.255 scope global br-cccbe7dd931c
+       valid_lft forever preferred_lft forever
+=== vm1-infra docker ps ===
+NAMES              IMAGE                            STATUS                    PORTS
+infra-traefik-1    traefik:v3.2                     Up 9 minutes              0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+infra-frontend-1   infra-frontend                   Up 9 minutes              0.0.0.0:3000->80/tcp, [::]:3000->80/tcp
+infra-rabbitmq-1   rabbitmq:4.0-management-alpine   Up 15 minutes (healthy)   4369/tcp, 5671/tcp, 0.0.0.0:5672->5672/tcp, [::]:5672->5672/tcp, 15671/tcp, 15691-15692/tcp, 25672/tcp, 0.0.0.0:15672->15672/tcp, [::]:15672->15672/tcp
+infra-consul-1     hashicorp/consul:1.19            Up 15 minutes (healthy)   0.0.0.0:8300-8302->8300-8302/tcp, [::]:8300-8302->8300-8302/tcp, 0.0.0.0:8301->8301/udp, [::]:8301->8301/udp, 0.0.0.0:8500->8500/tcp, [::]:8500->8500/tcp, 0.0.0.0:8600->8600/udp, [::]:8600->8600/udp, 8302/udp, 8600/tcp
+
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+=== vm2-auth hostname & ip a ===
+auth
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+2: enp0s3: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    inet 10.0.2.15/24 metric 100 brd 10.0.2.255 scope global dynamic enp0s3
+       valid_lft 85030sec preferred_lft 85030sec
+3: enp0s8: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    inet 192.168.56.12/24 brd 192.168.56.255 scope global enp0s8
+       valid_lft forever preferred_lft forever
+4: docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default 
+    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
+       valid_lft forever preferred_lft forever
+7: br-f8be01b6c7d3: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default 
+    inet 172.18.0.1/16 brd 172.18.255.255 scope global br-f8be01b6c7d3
+       valid_lft forever preferred_lft forever
+=== vm2-auth docker ps ===
+NAMES                  IMAGE                STATUS                    PORTS
+auth-auth-consumer-1   a25849dfd69e         Up 13 minutes (healthy)   8000/tcp
+auth-auth-web-1        2cc9067457f9         Up 13 minutes             0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+auth-auth-db-1         postgres:17-alpine   Up 14 minutes (healthy)   5432/tcp
+
+Warning: Permanently added '[127.0.0.1]:2223' (ED25519) to the list of known hosts.
+=== vm3-api hostname & ip a ===
+api
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+2: enp0s3: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    inet 10.0.2.15/24 metric 100 brd 10.0.2.255 scope global dynamic enp0s3
+       valid_lft 85034sec preferred_lft 85034sec
+3: enp0s8: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    inet 192.168.56.13/24 brd 192.168.56.255 scope global enp0s8
+       valid_lft forever preferred_lft forever
+4: docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default 
+    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
+       valid_lft forever preferred_lft forever
+7: br-69680988b647: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default 
+    inet 172.18.0.1/16 brd 172.18.255.255 scope global br-69680988b647
+       valid_lft forever preferred_lft forever
+=== vm3-api docker ps ===
+NAMES                IMAGE                STATUS                    PORTS
+api-api-consumer-1   2d55dc333244         Up 13 minutes (healthy)   8001/tcp
+api-api-web-2-1      aa7530ae97fe         Up 9 minutes              8001/tcp, 0.0.0.0:8002->8002/tcp, [::]:8002->8002/tcp
+api-api-web-1-1      ede0a122b09a         Up 13 minutes             0.0.0.0:8001->8001/tcp, [::]:8001->8001/tcp
+api-api-db-1         postgres:17-alpine   Up 13 minutes (healthy)   5432/tcp
+
+Warning: Permanently added '[127.0.0.1]:2224' (ED25519) to the list of known hosts.
+=== vm4-notification hostname & ip a ===
+notification
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+2: enp0s3: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    inet 10.0.2.15/24 metric 100 brd 10.0.2.255 scope global dynamic enp0s3
+       valid_lft 85040sec preferred_lft 85040sec
+3: enp0s8: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    inet 192.168.56.14/24 brd 192.168.56.255 scope global enp0s8
+       valid_lft forever preferred_lft forever
+4: docker0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default 
+    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0
+       valid_lft forever preferred_lft forever
+7: br-beb489e59fc7: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default 
+    inet 172.18.0.1/16 brd 172.18.255.255 scope global br-beb489e59fc7
+       valid_lft forever preferred_lft forever
+=== vm4-notification docker ps ===
+NAMES                                  IMAGE                STATUS                    PORTS
+notification-notification-consumer-1   9c3ae0e60728         Up 9 minutes (healthy)    8004/tcp
+notification-notification-web-1        3bc1b5a6c91e         Up 14 minutes             0.0.0.0:8004->8004/tcp, [::]:8004->8004/tcp
+notification-notification-db-1         postgres:17-alpine   Up 14 minutes (healthy)   5432/tcp
+

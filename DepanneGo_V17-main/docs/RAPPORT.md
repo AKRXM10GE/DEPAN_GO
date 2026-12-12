@@ -175,6 +175,14 @@ Exécuté sur `vm1-infra` (`192.168.56.11`), `vm2-auth` (`192.168.56.12`), `vm3-
 - **Scénario de panne RabbitMQ** : arrêt de `notification-consumer` (VM4), création de `DG-H32L` (`201`), `depannego.notifications = 1` dans RabbitMQ (VM1), redémarrage → notification livrée (`REQUEST_CREATED`) et file retombée à `0`.
 - **Scénario de panne API** : arrêt de `api-web-2` (VM3) → continuité `200 OK` sur `X-Instance=api-1`, puis reprise de `api-web-2`.
 
+### 5.3 Preuves capturées sur le cluster 4 VMs (`docs/captures/`)
+- Journaux `ip a` et `docker ps` des 4 VMs : [`docs/captures/00_ip_a_and_docker_ps_4vms.txt`](captures/00_ip_a_and_docker_ps_4vms.txt)
+- **Consul UI (`http://192.168.56.11:8500/ui/`)** : ![Consul Services](captures/01_consul_services.png)
+- **Traefik v3 — Routeurs HTTP (`http://192.168.56.11:8080/dashboard/`)** : ![Traefik Routers](captures/02_traefik_routers.png)
+- **Traefik v3 — Load Balancing `api-service` (`192.168.56.13:8001` & `:8002`)** : ![Traefik Load Balancing](captures/05_traefik_api_service_lb.png)
+- **RabbitMQ Management — Queues durables (`http://192.168.56.11:15672/`)** : ![RabbitMQ Queues](captures/03_rabbitmq_queues.png)
+- **Application Frontend React via Traefik (`http://192.168.56.11/`)** : ![Frontend UI](captures/04_frontend_ui.png)
+
 ---
 
 ## 6. Limites identifiées et perspectives
@@ -183,7 +191,7 @@ Exécuté sur `vm1-infra` (`192.168.56.11`), `vm2-auth` (`192.168.56.12`), `vm3-
    - *Piste d'évolution* : cluster Consul de 3 nœuds, cluster RabbitMQ avec *Quorum Queues*, double frontal Traefik derrière une VIP Keepalived ou un DNS redondant.
 2. **Délai de révocation sur `notification-service`** : sans base utilisateur locale, un *access token* déjà émis reste accepté par `notification-service` jusqu'à son expiration (`30 min`), tandis que `api-service` et `auth-service` bloquent le compte après synchro ou immédiatement côté API.
 3. **Environnement Docker Desktop local sur le poste hôte Windows** : WSL2 et Docker Desktop n'étant pas activés (droit admin + reboot requis), `docker-compose.local.yml` n'a pas été exécuté via Docker Desktop Windows ; en revanche, la stack complète conteneurisée a été exécutée et validée dans **4 VMs Ubuntu Linux sous VirtualBox**.
-4. **Preuves visuelles de soutenance** : les captures d'écran des interfaces web (`ip a`, `docker ps`, Consul `:8500`, Traefik `:8080`, RabbitMQ `:15672`) doivent être jointes par l'étudiant à l'annexe lors de la mise en PDF.
+4. **Preuves visuelles de soutenance** : les captures d'écran des 4 interfaces web et les sorties `ip a` / `docker ps` des 4 VMs sont enregistrées dans [`docs/captures/`](captures/). L'export PDF final (`pandoc` ou impression Markdown) reste à générer au format PDF pour le dépôt final.
 
 ---
 
@@ -198,4 +206,4 @@ Exécuté sur `vm1-infra` (`192.168.56.11`), `vm2-auth` (`192.168.56.12`), `vm3-
 | 5. Consul enregistrement & découverte | `*/consul_support.py`, `api-service/apps/administration/services.py` | Consul `:8500` (`passing` sur 5 instances) + stats dashboard admin | **Vérifié** |
 | 6. Traefik v3 frontal (routage + load balancing `X-Instance`) | `deploy/infra/docker-compose.yml`, `api-service/apps/common/middleware.py` | `./scripts/smoke_test.sh http://192.168.56.11` (`api-1`/`api-2`) + arrêt `api-web-2` | **Vérifié** |
 | 7. Chaque microservice sur un serveur distinct | `deploy/{infra,auth,api,notification}/{docker-compose.yml,.env.example}`, `docs/DEPLOIEMENT.md` | 4 VMs VirtualBox Ubuntu (`192.168.56.11..14`) déployées et testées | **Vérifié** |
-| Livrables (code Git, rapport, slides, captures) | `docs/{RAPPORT,PRESENTATION,DEPLOIEMENT}.md`, `README.md` | Dépôt `microservices` à jour ; **captures visuelles et PDF final à finaliser par l'étudiant** | **Vérifié (captures à joindre)** |
+| Livrables (code Git, rapport, slides, captures) | `docs/{RAPPORT,PRESENTATION,DEPLOIEMENT}.md`, `docs/captures/*`, `README.md` | Dépôt `microservices` à jour avec captures ; **export PDF de `RAPPORT.md` et merge `main` à valider** | **Vérifié (export PDF à générer)** |
