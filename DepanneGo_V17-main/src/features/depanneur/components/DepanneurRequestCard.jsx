@@ -2,7 +2,15 @@ import React from 'react';
 import Avatar from '../../../components/common/Avatar.jsx';
 import InteractiveMap from '../../../components/maps/InteractiveMap.jsx';
 
-export default function DepanneurRequestCard({ req, onAccept, onRefuse }) {
+export default function DepanneurRequestCard({
+  req,
+  busy = false,
+  onAccept,
+  onRefuse,
+  onMarkEnRoute,
+  onMarkCompleted,
+  onSendGps
+}) {
   return (
     <div className="admin-card">
       <div className="tracking-person">
@@ -19,30 +27,64 @@ export default function DepanneurRequestCard({ req, onAccept, onRefuse }) {
           <strong>Panne :</strong> {req.issue}
         </p>
         <p>
-          <strong>Localisation :</strong> {req.location} ({req.time})
+          <strong>Localisation :</strong> {req.location} {req.time ? `(${req.time})` : ''}
         </p>
         <p>
-          <strong>Statut :</strong>{' '}
-          <span className="green-text">
-            {req.status === 'accepted'
-              ? 'Acceptée'
-              : req.status === 'refused'
-              ? 'Refusée'
-              : 'En attente de réponse'}
-          </span>
+          <strong>Statut :</strong> <span className="green-text">{req.statusLabel}</span>
         </p>
       </div>
 
-      <InteractiveMap small customCenter={req.coords} customLabel={`Position de ${req.clientName}`} />
+      {Array.isArray(req.coords) && (
+        <InteractiveMap small customCenter={req.coords} customLabel={`Position de ${req.clientName}`} />
+      )}
 
-      <div className="admin-actions">
-        <button type="button" className="btn btn-red" onClick={() => onRefuse(req)}>
-          REFUSER
-        </button>
-        <button type="button" className="btn" onClick={() => onAccept(req)}>
-          ACCEPTER
-        </button>
-      </div>
+      {req.status === 'PENDING' && (
+        <div className="admin-actions">
+          <button
+            type="button"
+            className="btn btn-red"
+            disabled={busy}
+            onClick={() => onRefuse(req)}
+          >
+            REFUSER
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={() => onAccept(req)}>
+            ACCEPTER
+          </button>
+        </div>
+      )}
+
+      {req.status === 'ACCEPTED' && (
+        <div className="admin-actions">
+          <button type="button" className="btn" disabled={busy} onClick={() => onSendGps(req)}>
+            ENVOYER GPS
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => onMarkEnRoute(req)}
+          >
+            EN ROUTE
+          </button>
+        </div>
+      )}
+
+      {req.status === 'EN_ROUTE' && (
+        <div className="admin-actions">
+          <button type="button" className="btn" disabled={busy} onClick={() => onSendGps(req)}>
+            ENVOYER GPS
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => onMarkCompleted(req)}
+          >
+            TERMINER
+          </button>
+        </div>
+      )}
     </div>
   );
 }

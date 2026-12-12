@@ -19,7 +19,15 @@ export default function ProvidersListPage() {
     favorites,
     toggleFavorite
   } = useAppData();
-  const { search, setSearch, onlyAvailable, setOnlyAvailable, filteredDepanneurs } = useDriverProviders();
+  const {
+    search,
+    setSearch,
+    onlyAvailable,
+    setOnlyAvailable,
+    filteredDepanneurs,
+    providersLoading,
+    providersError
+  } = useDriverProviders();
   const { go } = useNavigation();
 
   return (
@@ -68,7 +76,9 @@ export default function ProvidersListPage() {
                 }}
               />
             ))}
-            {filteredDepanneurs.length === 0 && (
+            {providersLoading && <p className="muted">Chargement des dépanneurs...</p>}
+            {providersError && <p className="empty">{providersError}</p>}
+            {!providersLoading && !providersError && filteredDepanneurs.length === 0 && (
               <p className="empty">Aucun dépanneur ne correspond à votre recherche.</p>
             )}
           </div>

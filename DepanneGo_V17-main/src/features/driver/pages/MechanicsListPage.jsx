@@ -11,7 +11,13 @@ import { useDriverProviders } from '../hooks/useDriverProviders.js';
 export default function MechanicsListPage() {
   const { driverLocation, setDriverLocation, driverCenter, driverLabel, selectedProvider, setSelectedProvider } =
     useAppData();
-  const { search, setSearch, filteredMechanics } = useDriverProviders();
+  const {
+    search,
+    setSearch,
+    filteredMechanics,
+    providersLoading,
+    providersError
+  } = useDriverProviders();
   const { go } = useNavigation();
 
   return (
@@ -54,11 +60,16 @@ export default function MechanicsListPage() {
 
           <div>
             <h2 className="subheading">{filteredMechanics.length} ateliers et mécaniciens mobiles</h2>
-            {filteredMechanics.map((m, idx) => (
+            {providersLoading && <p className="muted">Chargement des mécaniciens...</p>}
+            {providersError && <p className="empty">{providersError}</p>}
+            {!providersLoading && !providersError && filteredMechanics.length === 0 && (
+              <p className="empty">Aucun mécanicien approuvé disponible pour le moment.</p>
+            )}
+            {filteredMechanics.map((m) => (
               <MechanicCard
                 key={m.id}
                 mechanic={m}
-                canRequest={idx < 2}
+                canRequest={m.allowsDirectRequest}
                 onSelect={(item) => {
                   setSelectedProvider(item);
                   go('provider-detail');

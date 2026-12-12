@@ -1,20 +1,18 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { ALGIERS_PLACES } from '../constants/algiersPlaces.js';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { ROLES } from '../constants/roles.js';
 import {
-  DEPANNAGE_PROVIDERS,
-  INITIAL_EMPLOYEES,
-  INITIAL_WORKER_REQUESTS,
-  MECHANIC_PROVIDERS
-} from '../services/api/mockData.js';
+  driverService,
+  formatVehicleLabel
+} from '../features/driver/services/driverService.js';
+import { notificationService } from '../features/shared/services/notificationService.js';
 import { storageService } from '../services/storage/storageService.js';
-import { getInitials } from '../utils/formatters.js';
 import { useAuth } from './AuthContext.jsx';
 import { useToast } from './ToastContext.jsx';
 
 const AppDataContext = createContext(null);
 
 export function AppDataProvider({ children }) {
-  const { role, userProfile, adminProfile } = useAuth();
+  const { isAuthenticated, role, userProfile, setUserProfile, adminProfile } = useAuth();
   const { notify } = useToast();
   const saved = useMemo(() => storageService.loadAppState(), []);
 
@@ -22,65 +20,165 @@ export function AppDataProvider({ children }) {
   const driverCenter = driverLocation?.coords || null;
   const driverLabel = driverLocation?.name || '';
 
-  const [customPros, setCustomPros] = useState(saved.customPros || []);
-  const allDepanneurs = useMemo(
-    () => [...DEPANNAGE_PROVIDERS, ...customPros.filter((p) => p.type === 'depanneur')],
-    [customPros]
+  const [allDepanneurs, setAllDepanneurs] = useState([]);
+  const [allMechanics, setAllMechanics] = useState([]);
+  const [providersLoading, setProvidersLoading] = useState(false);
+  const [providersError, setProvidersError] = useState('');
+  const allProviders = useMemo(
+    () => [...allDepanneurs, ...allMechanics],
+    [allDepanneurs, allMechanics]
   );
-  const allMechanics = useMemo(
-    () => [...MECHANIC_PROVIDERS, ...customPros.filter((p) => p.type === 'mecanicien')],
-    [customPros]
-  );
-  const allProviders = useMemo(() => [...allDepanneurs, ...allMechanics], [allDepanneurs, allMechanics]);
 
-  const [selectedProvider, setSelectedProvider] = useState(
-    DEPANNAGE_PROVIDERS.find((p) => p.id === 'dep-2') || DEPANNAGE_PROVIDERS[0]
-  );
-  const [favorites, setFavorites] = useState(saved.favorites || ['dep-1', 'mec-1']);
+  const [selectedProvider, setSelectedProvider] = useState(null);
+  const [favorites, setFavorites] = useState(saved.favorites || []);
 
+  const [driverProfileData, setDriverProfileData] = useState(null);
   const [problem, setProblem] = useState('Batterie');
-  const [vehicleInput, setVehicleInput] = useState('Renault Clio · 2018 · 00123-118-35');
-  const [issueDescription, setIssueDescription] = useState(
-    'La voiture ne démarre plus, le tableau de bord clignote puis s’éteint.'
-  );
-  const [trackingStep, setTrackingStep] = useState(2);
-  const [activeRequestId, setActiveRequestId] = useState('#DG-0142');
+  const [vehicleInput, setVehicleInput] = useState('');
+  const [issueDescription, setIssueDescription] = useState('');
+  const [trackingStep, setTrackingStep] = useState(0);
+  const [activeRequest, setActiveRequest] = useState(null);
+  const [activeRequestId, setActiveRequestId] = useState('');
   const [liveCountdownSec, setLiveCountdownSec] = useState(342);
 
-  const [historyList, setHistoryList] = useState(
-    saved.historyList || [
-      { id: 'DG-0142', title: 'Dépannage batterie · Renault Clio', date: '03 décembre 2026', status: 'En cours', price: '1 500 DA' },
-      { id: 'DG-0139', title: 'Pneu crevé · Peugeot 208', date: '28 novembre 2026', status: 'Terminée', price: '1 200 DA' },
-      { id: 'DG-0134', title: 'Diagnostic moteur · Dacia Logan', date: '19 novembre 2026', status: 'Terminée', price: '1 800 DA' }
-    ]
-  );
+  const [driverRequests, setDriverRequests] = useState([]);
+  const [driverHistory, setDriverHistory] = useState([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
 
-  const [messages, setMessages] = useState([]);
-  const [workerRequests, setWorkerRequests] = useState(saved.workerRequests || INITIAL_WORKER_REQUESTS);
-  const [workerOnline, setWorkerOnline] = useState(true);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
 
-  const [employees, setEmployees] = useState(saved.employees || INITIAL_EMPLOYEES);
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState('emp-5');
-
-  const selectedEmployee = useMemo(
-    () => employees.find((e) => e.id === selectedEmployeeId) || employees[0],
-    [employees, selectedEmployeeId]
-  );
+  const historyList = useMemo(() => {
+    const combined = [...driverRequests, ...driverHistory];
+    return combined.map((req) => ({
+      id: req.id,
+      referenceCode: req.referenceCode,
+      title: `${req.problemLabel} · ${req.providerName}`,
+      date: req.createdAt
+        ? new Date(req.createdAt).toLocaleDateString('fr-FR', {
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric'
+          })
+        : '—',
+      status: req.statusLabel,
+      rawStatus: req.status,
+      price: req.priceFormatted,
+      raw: req
+    }));
+  }, [driverRequests, driverHistory]);
 
   useEffect(() => {
+    setActiveRequestId(activeRequest?.referenceCode || '');
+  }, [activeRequest]);
+
+  const refreshProviders = useCallback(async () => {
+    setProvidersLoading(true);
+    setProvidersError('');
+    try {
+      const [deps, mechs] = await Promise.all([
+        driverService.listDepanneurs(),
+        driverService.listMechanics()
+      ]);
+      setAllDepanneurs(deps);
+      setAllMechanics(mechs);
+      setSelectedProvider((prev) => {
+        if (!prev) return deps[0] || mechs[0] || null;
+        return [...deps, ...mechs].find((p) => p.id === prev.id) || prev;
+      });
+    } catch (error) {
+      setProvidersError(error?.message || 'Impossible de charger les prestataires.');
+    } finally {
+      setProvidersLoading(false);
+    }
+  }, []);
+
+  const refreshDriverRequests = useCallback(async () => {
+    if (!isAuthenticated || role !== ROLES.DRIVER) return;
+    setRequestsLoading(true);
+    try {
+      const [activeList, historyItems] = await Promise.all([
+        driverService.listRequests(),
+        driverService.listRequestHistory()
+      ]);
+      setDriverRequests(activeList);
+      setDriverHistory(historyItems);
+      setActiveRequest((prev) => {
+        if (prev) {
+          const updated = [...activeList, ...historyItems].find((r) => r.id === prev.id);
+          if (updated) return updated;
+        }
+        return activeList[0] || null;
+      });
+    } catch {
+      // handled per-page if needed
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, [isAuthenticated, role]);
+
+  const refreshUnreadNotifications = useCallback(async () => {
+    if (!isAuthenticated) {
+      setUnreadNotificationsCount(0);
+      return;
+    }
+    try {
+      const data = await notificationService.getUnreadCount();
+      setUnreadNotificationsCount(Number(data?.unread_count || 0));
+    } catch {
+      // ignore background poll failures
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setAllDepanneurs([]);
+      setAllMechanics([]);
+      setSelectedProvider(null);
+      setDriverProfileData(null);
+      setDriverRequests([]);
+      setDriverHistory([]);
+      setActiveRequest(null);
+      setUnreadNotificationsCount(0);
+      return;
+    }
+
+    refreshUnreadNotifications();
+
+    if (role === ROLES.DRIVER) {
+      refreshProviders();
+      refreshDriverRequests();
+      driverService
+        .getDriverProfile()
+        .then((profile) => {
+          setDriverProfileData(profile);
+          const formatted = formatVehicleLabel(profile);
+          if (formatted) {
+            setVehicleInput(formatted);
+            setUserProfile((prev) => ({ ...prev, vehicle: formatted }));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [
+    isAuthenticated,
+    role,
+    refreshProviders,
+    refreshDriverRequests,
+    refreshUnreadNotifications,
+    setUserProfile
+  ]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
     storageService.saveAppState({
       role,
       userProfile,
       favorites,
-      historyList,
-      messages,
-      workerRequests,
-      employees,
       adminProfile,
-      driverLocation,
-      customPros
+      driverLocation
     });
-  }, [role, userProfile, favorites, historyList, messages, workerRequests, employees, adminProfile, driverLocation, customPros]);
+  }, [isAuthenticated, role, userProfile, favorites, adminProfile, driverLocation]);
 
   const toggleFavorite = (id) => {
     setFavorites((prev) => {
@@ -90,64 +188,6 @@ export function AppDataProvider({ children }) {
     });
   };
 
-  // Crée un dépanneur / mécanicien visible côté conducteur et côté admin.
-  const createPro = ({ name, roleLabel, phone, email, commune }) => {
-    const isMeca = roleLabel === 'Mécanicien';
-    const place = ALGIERS_PLACES.find((pl) => pl.name === commune) || ALGIERS_PLACES[0];
-    const id = `pro-${Date.now()}`;
-    const initials = getInitials(name);
-    const cleanPhone = (phone || '').replace(/\s+/g, '');
-
-    const provider = {
-      id,
-      type: isMeca ? 'mecanicien' : 'depanneur',
-      name: name.trim(),
-      job: isMeca ? 'Mécanicien · Nouveau sur Dépanne Go' : 'Dépanneur · Nouveau sur Dépanne Go',
-      vehicle: isMeca ? 'Atelier mobile' : 'Dépanneuse plateau',
-      license: isMeca ? 'CERTIF: en cours' : 'LICENSE: en cours',
-      city: `${place.name}, Alger`,
-      address: `${place.name}, Alger`,
-      distance: '—',
-      eta: '15 min',
-      rating: '5.0',
-      reviewsCount: 0,
-      price: isMeca ? '1 200 DA' : '1 500 DA',
-      phone: cleanPhone || '+213000000000',
-      phoneDisplay: phone || 'Non renseigné',
-      available: true,
-      initials: initials || 'DG',
-      photo: null,
-      coords: [place.coords[0] + (Math.random() - 0.5) * 0.008, place.coords[1] + (Math.random() - 0.5) * 0.008],
-      services: isMeca
-        ? ['Diagnostic', 'Batterie', 'Réparation sur place']
-        : ['Remorquage', 'Dépannage batterie', 'Assistance 24h/24'],
-      bio: `Professionnel inscrit sur Dépanne Go, basé à ${place.name}.`,
-      isNew: true
-    };
-
-    setCustomPros((list) => [...list, provider]);
-    setEmployees((list) => [
-      ...list,
-      {
-        id: `emp-${id}`,
-        providerId: id,
-        name: provider.name,
-        role: roleLabel,
-        email: email || '',
-        phone: phone || '',
-        photo: null,
-        initials: provider.initials,
-        status: 'Actif',
-        weeklyHours: '0 hrs',
-        annualHours: '0 hrs',
-        rating: '5.0',
-        interventions: 0,
-        schedule: []
-      }
-    ]);
-    return provider;
-  };
-
   return (
     <AppDataContext.Provider
       value={{
@@ -155,15 +195,18 @@ export function AppDataProvider({ children }) {
         setDriverLocation,
         driverCenter,
         driverLabel,
-        customPros,
-        setCustomPros,
         allDepanneurs,
         allMechanics,
         allProviders,
+        providersLoading,
+        providersError,
+        refreshProviders,
         selectedProvider,
         setSelectedProvider,
         favorites,
         toggleFavorite,
+        driverProfileData,
+        setDriverProfileData,
         problem,
         setProblem,
         vehicleInput,
@@ -172,24 +215,21 @@ export function AppDataProvider({ children }) {
         setIssueDescription,
         trackingStep,
         setTrackingStep,
+        activeRequest,
+        setActiveRequest,
         activeRequestId,
         setActiveRequestId,
         liveCountdownSec,
         setLiveCountdownSec,
+        driverRequests,
+        driverHistory,
+        requestsLoading,
+        refreshDriverRequests,
         historyList,
-        setHistoryList,
-        messages,
-        setMessages,
-        workerRequests,
-        setWorkerRequests,
-        workerOnline,
-        setWorkerOnline,
-        employees,
-        setEmployees,
+        unreadNotificationsCount,
+        refreshUnreadNotifications,
         selectedEmployeeId,
-        setSelectedEmployeeId,
-        selectedEmployee,
-        createPro
+        setSelectedEmployeeId
       }}
     >
       {children}

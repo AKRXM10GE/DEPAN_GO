@@ -1,25 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAppData } from '../../../context/AppDataContext.jsx';
-import { MECHANIC_PROVIDERS } from '../../../services/api/mockData.js';
 import { fetchRoute } from '../../../services/maps/osrmService.js';
 import { etaToSeconds } from '../../../utils/formatters.js';
-import { isAlgiersProvider } from '../../../utils/geoFilters.js';
 
 export function useDriverProviders() {
-  const { allDepanneurs, allMechanics, allProviders, driverLocation, driverCenter, selectedProvider } = useAppData();
+  const {
+    allDepanneurs,
+    allMechanics,
+    allProviders,
+    providersLoading,
+    providersError,
+    refreshProviders,
+    driverLocation,
+    driverCenter,
+    selectedProvider
+  } = useAppData();
 
   const [search, setSearch] = useState('');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [depanneurRouteMetrics, setDepanneurRouteMetrics] = useState({});
 
-  // Calcule les vraies durées routières depuis la position GPS du conducteur.
   useEffect(() => {
     let cancelled = false;
 
     const computeFrom = async (origin) => {
-      const providersInAlgiers = allDepanneurs.filter(isAlgiersProvider);
       const entries = await Promise.all(
-        providersInAlgiers.map(async (provider) => {
+        allDepanneurs.map(async (provider) => {
           if (!provider.coords) return null;
           try {
             const route = await fetchRoute(origin, provider.coords, { overview: 'false' });
@@ -40,14 +46,14 @@ export function useDriverProviders() {
       }
     };
 
+    if (allDepanneurs.length === 0) return undefined;
+
     if (driverCenter) {
       computeFrom(driverCenter);
     } else if (typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => computeFrom([position.coords.latitude, position.coords.longitude]),
-        () => {
-          // GPS refusé : conservation des temps de démonstration.
-        },
+        () => {},
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
       );
     }
@@ -59,7 +65,6 @@ export function useDriverProviders() {
 
   const filteredDepanneurs = useMemo(() => {
     return allDepanneurs
-      .filter(isAlgiersProvider)
       .map((provider) => {
         const route = depanneurRouteMetrics[provider.id];
         return route
@@ -72,7 +77,9 @@ export function useDriverProviders() {
           : { ...provider, routeDurationSeconds: etaToSeconds(provider.eta) };
       })
       .filter((provider) => {
-        const matchText = `${provider.name} ${provider.job} ${provider.city}`.toLowerCase().includes(search.toLowerCase());
+        const matchText = `${provider.name} ${provider.job} ${provider.city} ${provider.license}`
+          .toLowerCase()
+          .includes(search.toLowerCase());
         const matchAvail = onlyAvailable ? provider.available : true;
         return matchText && matchAvail;
       })
@@ -82,20 +89,19 @@ export function useDriverProviders() {
   const filteredMechanics = useMemo(
     () =>
       allMechanics.filter((p) => {
-        const matchText = `${p.name} ${p.job} ${p.city}`.toLowerCase().includes(search.toLowerCase());
+        const matchText = `${p.name} ${p.job} ${p.city} ${p.license}`
+          .toLowerCase()
+          .includes(search.toLowerCase());
         const matchAvail = onlyAvailable ? p.available : true;
         return matchText && matchAvail;
       }),
     [search, onlyAvailable, allMechanics]
   );
 
-  const mechanicAllowsRequest = useMemo(() => {
-    const idx = MECHANIC_PROVIDERS.findIndex((m) => m.id === selectedProvider?.id);
-    return idx === -1 ? true : idx < 2;
-  }, [selectedProvider]);
+  const mechanicAllowsRequest = Boolean(selectedProvider?.allowsDirectRequest);
 
   const mapProviders = useMemo(
-    () => allProviders.filter((p) => p.type !== 'depanneur' || isAlgiersProvider(p)),
+    () => allProviders.filter((p) => Array.isArray(p.coords) && p.coords.length === 2),
     [allProviders]
   );
 
@@ -107,6 +113,9 @@ export function useDriverProviders() {
     filteredDepanneurs,
     filteredMechanics,
     mechanicAllowsRequest,
-    mapProviders
+    mapProviders,
+    providersLoading,
+    providersError,
+    refreshProviders
   };
 }

@@ -22,6 +22,17 @@ export default function ProviderCallPage() {
     return () => clearInterval(timer);
   }, []);
 
+  if (!selectedProvider) {
+    return (
+      <>
+        <PageHeader title="Appel en cours" backTarget="providers" />
+        <div className="page">
+          <p className="empty">Aucun prestataire sélectionné.</p>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <PageHeader title="Appel en cours" backTarget="provider-detail" />

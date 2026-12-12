@@ -5,7 +5,17 @@ import MechanicRequestCard from '../components/MechanicRequestCard.jsx';
 import { useMechanicWorkspace } from '../hooks/useMechanicWorkspace.js';
 
 export default function MechanicRequestsPage() {
-  const { workerRequests, acceptRequest, refuseRequest } = useMechanicWorkspace();
+  const {
+    workerRequests,
+    loading,
+    error,
+    busyId,
+    acceptRequest,
+    refuseRequest,
+    updateStatus,
+    saveDiagnostic,
+    sendGpsUpdate
+  } = useMechanicWorkspace();
 
   return (
     <>
@@ -14,13 +24,23 @@ export default function MechanicRequestsPage() {
         <div className="eyebrow">SECTION {ROLES.MECHANIC.toUpperCase()}</div>
         <h1>Demandes reçues</h1>
 
+        {loading && <p className="muted">Chargement des demandes...</p>}
+        {error && <p className="empty">{error}</p>}
+        {!loading && !error && workerRequests.length === 0 && (
+          <p className="empty">Aucune demande mécanique active pour le moment.</p>
+        )}
+
         <div className="cards-grid-responsive">
           {workerRequests.map((req) => (
             <MechanicRequestCard
               key={req.id}
               req={req}
+              busy={busyId === req.id}
               onAccept={acceptRequest}
               onRefuse={refuseRequest}
+              onAdvanceStatus={updateStatus}
+              onSaveDiagnostic={saveDiagnostic}
+              onSendGps={sendGpsUpdate}
             />
           ))}
         </div>

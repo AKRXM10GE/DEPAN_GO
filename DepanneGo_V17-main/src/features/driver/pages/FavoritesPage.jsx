@@ -3,15 +3,12 @@ import { PageHeader } from '../../../app/layouts/AppLayout.jsx';
 import ProviderCard from '../../../components/ui/ProviderCard.jsx';
 import { useAppData } from '../../../context/AppDataContext.jsx';
 import { useNavigation } from '../../../context/NavigationContext.jsx';
-import { isAlgiersProvider } from '../../../utils/geoFilters.js';
 
 export default function FavoritesPage() {
   const { allProviders, favorites, toggleFavorite, setSelectedProvider } = useAppData();
   const { go } = useNavigation();
 
-  const favItems = allProviders.filter(
-    (p) => favorites.includes(p.id) && (p.type !== 'depanneur' || isAlgiersProvider(p))
-  );
+  const favItems = allProviders.filter((p) => favorites.includes(p.id));
 
   return (
     <>

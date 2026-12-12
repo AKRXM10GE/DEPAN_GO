@@ -74,8 +74,8 @@ export default function DriverProfilePage() {
             <button
               type="button"
               className="logout"
-              onClick={() => {
-                logout();
+              onClick={async () => {
+                await logout();
                 go('login');
               }}
             >

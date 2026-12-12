@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { PageHeader } from '../../../app/layouts/AppLayout.jsx';
 import Field from '../../../components/forms/Field.jsx';
@@ -6,14 +6,12 @@ import InteractiveMap from '../../../components/maps/InteractiveMap.jsx';
 import LocationPicker from '../../../components/maps/LocationPicker.jsx';
 import PrimaryButton from '../../../components/ui/PrimaryButton.jsx';
 import { useAppData } from '../../../context/AppDataContext.jsx';
-import { useAuth } from '../../../context/AuthContext.jsx';
 import { useNavigation } from '../../../context/NavigationContext.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
 import { useDriverProviders } from '../hooks/useDriverProviders.js';
 import { driverService } from '../services/driverService.js';
 
 export default function RequestPage() {
-  const { userProfile, userInitials } = useAuth();
   const {
     selectedProvider,
     driverLocation,
@@ -26,62 +24,43 @@ export default function RequestPage() {
     setVehicleInput,
     issueDescription,
     setIssueDescription,
-    setActiveRequestId,
-    setTrackingStep,
-    setHistoryList,
-    setWorkerRequests
+    setActiveRequest,
+    refreshDriverRequests
   } = useAppData();
   const { mechanicAllowsRequest } = useDriverProviders();
   const { go } = useNavigation();
   const { notify } = useToast();
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (selectedProvider?.type === 'mecanicien' && !mechanicAllowsRequest) {
+    if (!selectedProvider || (selectedProvider.type === 'mecanicien' && !mechanicAllowsRequest)) {
       go('mechanics');
     }
   }, [selectedProvider, mechanicAllowsRequest, go]);
 
+  if (!selectedProvider) return null;
+
   const handleSendRequest = async () => {
-    const created = await driverService.createAssistanceRequest({
-      providerId: selectedProvider.id,
-      vehicle: vehicleInput,
-      problem,
-      description: issueDescription,
-      location: driverLabel || 'Alger Centre (position par défaut)',
-      coords: driverCenter || [36.7538, 3.0588]
-    });
-    const newId = created.id;
-    setActiveRequestId(`#${newId}`);
-    setTrackingStep(2);
-
-    const newHist = {
-      id: newId,
-      title: `${problem} · ${vehicleInput.split('·')[0].trim()}`,
-      date: '03 décembre 2026',
-      status: 'En cours',
-      price: selectedProvider.price
-    };
-    setHistoryList((prev) => [newHist, ...prev]);
-
-    setWorkerRequests((prev) => [
-      {
-        id: newId,
-        clientName: userProfile.name,
-        avatar: userProfile.avatar,
-        initials: userInitials,
+    setSubmitting(true);
+    try {
+      const created = await driverService.createAssistanceRequest({
+        providerType: selectedProvider.providerType || 'MECHANIC',
+        providerId: selectedProvider.id,
+        problem,
         vehicle: vehicleInput,
-        issue: `${problem} — ${issueDescription}`,
-        location: driverLabel || 'Alger Centre (position par défaut)',
-        coords: driverCenter || [36.7538, 3.0588],
-        price: selectedProvider.price,
-        status: 'pending',
-        time: 'À l’instant'
-      },
-      ...prev
-    ]);
-
-    go('request-confirm');
-    notify('Demande d’intervention envoyée !');
+        description: issueDescription,
+        location: driverLabel || 'Alger Centre',
+        coords: driverCenter || [36.7538, 3.0588]
+      });
+      setActiveRequest(created);
+      await refreshDriverRequests();
+      go('request-confirm');
+      notify(`Demande ${created.referenceCode} envoyée !`);
+    } catch (error) {
+      notify(error?.message || "Impossible d'envoyer la demande.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -147,8 +126,8 @@ export default function RequestPage() {
               customCenter={driverCenter}
               customLabel={driverLabel}
             />
-            <PrimaryButton onClick={handleSendRequest}>
-              Envoyer la demande <ArrowRight size={17} />
+            <PrimaryButton onClick={handleSendRequest} disabled={submitting}>
+              {submitting ? 'Envoi en cours...' : 'Envoyer la demande'} <ArrowRight size={17} />
             </PrimaryButton>
           </div>
         </div>

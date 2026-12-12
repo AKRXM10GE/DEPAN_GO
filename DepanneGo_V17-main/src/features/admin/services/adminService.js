@@ -1,21 +1,83 @@
-import { apiClient, isApiConfigured } from '../../../services/api/apiClient.js';
+import { apiClient } from '../../../services/api/apiClient.js';
 
-/**
- * Service Administrateur.
- * Préparé pour les futurs endpoints Django REST Framework.
- */
-export const adminService = {
-  async exportWeeklyReport() {
-    if (isApiConfigured()) {
-      return apiClient.post('/admin/reports/weekly/export/');
+function buildQuery(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '' && value !== 'ALL') {
+      qs.set(key, String(value));
     }
-    return { exported: true };
+  });
+  const str = qs.toString();
+  return str ? `?${str}` : '';
+}
+
+export const adminService = {
+  async getDashboardStats() {
+    return apiClient.get('/admin/dashboard/stats/');
   },
 
-  async resetEmployeePassword(email) {
-    if (isApiConfigured()) {
-      return apiClient.post('/admin/employees/reset-password/', { email });
-    }
-    return { sent: true };
+  async getDashboardActivity(params = {}) {
+    return apiClient.get(`/admin/dashboard/activity/${buildQuery(params)}`);
+  },
+
+  async listUsers(params = {}) {
+    return apiClient.get(`/admin/users/${buildQuery(params)}`);
+  },
+
+  async getUserDetail(userId) {
+    return apiClient.get(`/admin/users/${userId}/`);
+  },
+
+  async updateUserStatus(userId, isActive, reason = '') {
+    return apiClient.patch(`/admin/users/${userId}/status/`, {
+      is_active: isActive,
+      reason
+    });
+  },
+
+  async listProfessionals(params = {}) {
+    return apiClient.get(`/admin/professionals/${buildQuery(params)}`);
+  },
+
+  async listPendingProfessionals() {
+    return apiClient.get('/admin/professionals/pending/');
+  },
+
+  async getProfessionalDetail(proId) {
+    return apiClient.get(`/admin/professionals/${proId}/`);
+  },
+
+  async approveProfessional(proId, reason = '') {
+    return apiClient.post(`/admin/professionals/${proId}/approve/`, { reason });
+  },
+
+  async rejectProfessional(proId, reason = '') {
+    return apiClient.post(`/admin/professionals/${proId}/reject/`, { reason });
+  },
+
+  async suspendProfessional(proId, reason = '') {
+    return apiClient.post(`/admin/professionals/${proId}/suspend/`, { reason });
+  },
+
+  async listRequests(params = {}) {
+    return apiClient.get(`/admin/requests/${buildQuery(params)}`);
+  },
+
+  async getRequestDetail(requestId) {
+    return apiClient.get(`/admin/requests/${requestId}/`);
+  },
+
+  async listReviews(params = {}) {
+    return apiClient.get(`/admin/reviews/${buildQuery(params)}`);
+  },
+
+  async deleteReview(reviewId, reason) {
+    return apiClient.delete(`/admin/reviews/${reviewId}/?reason=${encodeURIComponent(reason)}`, {
+      body: { reason }
+    });
+  },
+
+  async updateAdminProfile(payload) {
+    return apiClient.patch('/auth/me/', payload);
   }
 };

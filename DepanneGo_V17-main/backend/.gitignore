@@ -8,6 +8,9 @@ env/
 
 # Environment
 .env
+*.pem
+.keys/
+keys/
 
 # Django
 db.sqlite3

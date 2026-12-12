@@ -3,12 +3,14 @@ import { ArrowLeft, Bell, ChevronRight, LogOut, Menu, X } from 'lucide-react';
 import Logo from '../../components/common/Logo.jsx';
 import ThemeSwitch from '../../components/common/ThemeSwitch.jsx';
 import { getNavItemsByRole } from '../../constants/navigation.js';
+import { useAppData } from '../../context/AppDataContext.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useNavigation } from '../../context/NavigationContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 
 export function PageHeader({ title, backTarget = null, headerClass = '', backClass = '' }) {
   const { role } = useAuth();
+  const { unreadNotificationsCount } = useAppData();
   const { go, goBack, setMenuOpen } = useNavigation();
 
   return (
@@ -46,7 +48,7 @@ export function PageHeader({ title, backTarget = null, headerClass = '', backCla
           aria-label="Notifications"
         >
           <Bell size={18} />
-          <i />
+          {unreadNotificationsCount > 0 && <i />}
         </button>
       </div>
     </header>

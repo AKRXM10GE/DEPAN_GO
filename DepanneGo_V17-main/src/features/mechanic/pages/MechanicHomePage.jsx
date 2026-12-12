@@ -1,5 +1,12 @@
 import React from 'react';
-import { CalendarDays, CheckCircle2, ChevronRight, ClipboardList, UserRound } from 'lucide-react';
+import {
+  AlertCircle,
+  CalendarDays,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardList,
+  UserRound
+} from 'lucide-react';
 import { PageHeader } from '../../../app/layouts/AppLayout.jsx';
 import Photo from '../../../components/common/Photo.jsx';
 import InteractiveMap from '../../../components/maps/InteractiveMap.jsx';
@@ -10,7 +17,19 @@ import { useMechanicWorkspace } from '../hooks/useMechanicWorkspace.js';
 
 export default function MechanicHomePage() {
   const { go } = useNavigation();
-  const { workerRequests, workerOnline, mapPoints, toggleOnline } = useMechanicWorkspace();
+  const {
+    workerRequests,
+    historyList,
+    workerOnline,
+    approvalStatus,
+    approvalLabel,
+    mapPoints,
+    loading,
+    error,
+    toggleOnline
+  } = useMechanicWorkspace();
+
+  const activeAcceptedCount = workerRequests.filter((r) => r.status !== 'PENDING').length;
 
   return (
     <>
@@ -21,18 +40,32 @@ export default function MechanicHomePage() {
           <div className="worker-hero-copy">
             <div className="eyebrow">ESPACE PROFESSIONNEL · {ROLES.MECHANIC.toUpperCase()}</div>
             <h1>Tableau de bord {ROLES.MECHANIC}</h1>
-            <p className="muted">Gérez vos demandes d'intervention en temps réel et votre disponibilité.</p>
+            <p className="muted">
+              Gérez vos demandes d'intervention en temps réel et votre disponibilité.
+            </p>
           </div>
         </div>
 
+        {!loading && approvalStatus !== 'APPROVED' && (
+          <div className="busy-banner">
+            <AlertCircle size={16} />
+            <span>
+              Statut du compte professionnel : <b>{approvalLabel}</b>. Seuls les profils approuvés
+              par un administrateur apparaissent dans les recherches publiques.
+            </span>
+          </div>
+        )}
+
+        {error && <p className="empty">{error}</p>}
+
         <div className="admin-stats">
           <div>
-            <small>Demandes reçues</small>
+            <small>Demandes actives</small>
             <b>{workerRequests.length}</b>
           </div>
           <div>
-            <small>Acceptées</small>
-            <b>{workerRequests.filter((r) => r.status === 'accepted').length + 8}</b>
+            <small>En cours / Terminées</small>
+            <b>{activeAcceptedCount + historyList.filter((h) => h.status === 'COMPLETED').length}</b>
           </div>
           <div>
             <small>Statut GPS</small>
@@ -49,7 +82,7 @@ export default function MechanicHomePage() {
           </button>
           <button type="button" className="settings-row" onClick={() => go('worker-history')}>
             <CalendarDays size={18} />
-            <span>Historique des interventions</span>
+            <span>Historique des interventions ({historyList.length})</span>
             <ChevronRight size={17} />
           </button>
           <button type="button" className="settings-row" onClick={() => go('worker-profile')}>
@@ -68,8 +101,7 @@ export default function MechanicHomePage() {
           <h2 className="subheading">Ma position & clients à proximité</h2>
           <p className="muted worker-map-legend">
             <span className="legend-dot legend-self" /> Vous ({ROLES.MECHANIC})
-            <span className="legend-dot legend-client" /> Clients en attente (
-            {workerRequests.filter((r) => r.status !== 'refused').length})
+            <span className="legend-dot legend-client" /> Clients actifs ({workerRequests.length})
           </p>
           <InteractiveMap tall hideUser live={false} providers={mapPoints} />
         </div>

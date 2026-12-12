@@ -1,8 +1,25 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Avatar from '../../../components/common/Avatar.jsx';
 import InteractiveMap from '../../../components/maps/InteractiveMap.jsx';
+import { MECHANIC_NEXT_STEPS } from '../services/mechanicService.js';
 
-export default function MechanicRequestCard({ req, onAccept, onRefuse }) {
+export default function MechanicRequestCard({
+  req,
+  busy = false,
+  onAccept,
+  onRefuse,
+  onAdvanceStatus,
+  onSaveDiagnostic,
+  onSendGps
+}) {
+  const [diagDraft, setDiagDraft] = useState(req.diagnosticNote || '');
+
+  useEffect(() => {
+    setDiagDraft(req.diagnosticNote || '');
+  }, [req.diagnosticNote]);
+
+  const nextSteps = MECHANIC_NEXT_STEPS[req.status] || [];
+
   return (
     <div className="admin-card">
       <div className="tracking-person">
@@ -19,30 +36,74 @@ export default function MechanicRequestCard({ req, onAccept, onRefuse }) {
           <strong>Panne :</strong> {req.issue}
         </p>
         <p>
-          <strong>Localisation :</strong> {req.location} ({req.time})
+          <strong>Localisation :</strong> {req.location} {req.time ? `(${req.time})` : ''}
         </p>
         <p>
-          <strong>Statut :</strong>{' '}
-          <span className="green-text">
-            {req.status === 'accepted'
-              ? 'Acceptée'
-              : req.status === 'refused'
-              ? 'Refusée'
-              : 'En attente de réponse'}
-          </span>
+          <strong>Statut :</strong> <span className="green-text">{req.statusLabel}</span>
         </p>
       </div>
 
-      <InteractiveMap small customCenter={req.coords} customLabel={`Position de ${req.clientName}`} />
+      {Array.isArray(req.coords) && (
+        <InteractiveMap small customCenter={req.coords} customLabel={`Position de ${req.clientName}`} />
+      )}
 
-      <div className="admin-actions">
-        <button type="button" className="btn btn-red" onClick={() => onRefuse(req)}>
-          REFUSER
-        </button>
-        <button type="button" className="btn" onClick={() => onAccept(req)}>
-          ACCEPTER
-        </button>
-      </div>
+      {req.status === 'PENDING' && (
+        <div className="admin-actions">
+          <button
+            type="button"
+            className="btn btn-red"
+            disabled={busy}
+            onClick={() => onRefuse(req)}
+          >
+            REFUSER
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={() => onAccept(req)}>
+            ACCEPTER
+          </button>
+        </div>
+      )}
+
+      {req.status !== 'PENDING' && (
+        <>
+          <label className="field" style={{ marginTop: 10 }}>
+            <span>NOTE DE DIAGNOSTIC</span>
+            <textarea
+              rows="2"
+              placeholder="Saisir le diagnostic mécanique..."
+              value={diagDraft}
+              onChange={(e) => setDiagDraft(e.target.value)}
+            />
+          </label>
+          <div className="admin-actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => onSaveDiagnostic(req, diagDraft)}
+            >
+              DIAGNOSTIC
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onSendGps(req)}>
+              ENVOYER GPS
+            </button>
+          </div>
+          {nextSteps.length > 0 && (
+            <div className="admin-actions" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+              {nextSteps.map((step) => (
+                <button
+                  type="button"
+                  key={step.status}
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => onAdvanceStatus(req, step.status, `Statut mis à jour : ${step.label}`)}
+                >
+                  {step.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

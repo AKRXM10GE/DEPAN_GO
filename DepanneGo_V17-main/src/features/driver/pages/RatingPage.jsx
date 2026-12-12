@@ -8,14 +8,31 @@ import { useToast } from '../../../context/ToastContext.jsx';
 import { driverService } from '../services/driverService.js';
 
 export default function RatingPage() {
-  const { activeRequestId, selectedProvider } = useAppData();
+  const { activeRequest, activeRequestId, selectedProvider, refreshProviders } = useAppData();
   const { go } = useNavigation();
   const { notify } = useToast();
 
-  const [rating, setRating] = useState(4);
-  const [reviewComment, setReviewComment] = useState(
-    'Intervention rapide et diagnostic clair, le mécanicien m’a bien conseillé.'
-  );
+  const [rating, setRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!activeRequest?.id) {
+      notify('Aucune demande terminée sélectionnée.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await driverService.submitRating(activeRequest.id, { rating, comment: reviewComment });
+      await refreshProviders();
+      notify('Merci ! Votre évaluation a été enregistrée.');
+      go('home');
+    } catch (error) {
+      notify(error?.message || "Impossible d'enregistrer votre évaluation.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <>
@@ -27,7 +44,8 @@ export default function RatingPage() {
           </div>
           <h1 className="center">Réparation terminée</h1>
           <p className="muted center">
-            {activeRequestId} · {selectedProvider.name} ({selectedProvider.city})
+            {activeRequest?.referenceCode || activeRequestId || '—'} ·{' '}
+            {activeRequest?.providerName || selectedProvider?.name || 'Prestataire'}
           </p>
 
           <h2 className="center subheading">Quelle note donnez-vous ?</h2>
@@ -43,25 +61,20 @@ export default function RatingPage() {
               </button>
             ))}
           </div>
-          <p className="center green-text">{rating} sur 5 · Très bien</p>
+          <p className="center green-text">{rating} sur 5</p>
 
           <label className="field">
             <span>COMMENTAIRE</span>
             <textarea
               rows="4"
+              placeholder="Partagez votre avis sur l'intervention..."
               value={reviewComment}
               onChange={(e) => setReviewComment(e.target.value)}
             />
           </label>
 
-          <PrimaryButton
-            onClick={async () => {
-              await driverService.submitRating(activeRequestId, { rating, comment: reviewComment });
-              notify('Merci ! Votre évaluation a été enregistrée.');
-              go('home');
-            }}
-          >
-            Envoyer mon évaluation <ArrowRight size={17} />
+          <PrimaryButton onClick={handleSubmit} disabled={submitting}>
+            {submitting ? 'Envoi...' : 'Envoyer mon évaluation'} <ArrowRight size={17} />
           </PrimaryButton>
         </div>
       </div>
