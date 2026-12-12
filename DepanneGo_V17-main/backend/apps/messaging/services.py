@@ -50,9 +50,25 @@ def send_message(*, conversation, sender, content):
         )
         conversation.save(update_fields=["updated_at"])
 
-        from apps.notifications.services import notify_new_message
+        from apps.events.publisher import publish_domain_event
 
-        transaction.on_commit(lambda: notify_new_message(message))
+        recipient_id = (
+            conversation.provider_id
+            if sender.id == conversation.driver_id
+            else conversation.driver_id
+        )
+        publish_domain_event(
+            routing_key="message.sent",
+            payload={
+                "message_id": str(message.id),
+                "conversation_id": str(conversation.id),
+                "request_id": str(conversation.service_request_id),
+                "reference_code": conversation.service_request.reference_code,
+                "sender_id": str(sender.id),
+                "sender_name": sender.full_name,
+                "recipient_id": str(recipient_id),
+            },
+        )
 
     return message
 

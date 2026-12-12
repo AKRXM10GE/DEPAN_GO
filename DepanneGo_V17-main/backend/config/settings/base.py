@@ -2,6 +2,7 @@
 from datetime import timedelta
 import os
 from pathlib import Path
+import sys
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -60,6 +61,7 @@ LOCAL_APPS = [
     "apps.messaging",
     "apps.notifications",
     "apps.reviews",
+    "apps.events",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -167,3 +169,19 @@ CORS_ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
+
+# RabbitMQ & Outbox Events (Phase 2)
+_RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == "test"
+RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/%2F")
+RABBITMQ_EXCHANGE = os.getenv("RABBITMQ_EXCHANGE", "depannego.events")
+RABBITMQ_DLX_EXCHANGE = os.getenv("RABBITMQ_DLX_EXCHANGE", "depannego.dlx")
+RABBITMQ_DLQ_QUEUE = os.getenv("RABBITMQ_DLQ_QUEUE", "depannego.dlq")
+RABBITMQ_NOTIFICATION_QUEUE = os.getenv(
+    "RABBITMQ_NOTIFICATION_QUEUE", "depannego.notifications"
+)
+RABBITMQ_MAX_RETRIES = int(os.getenv("RABBITMQ_MAX_RETRIES", "3"))
+RABBITMQ_SOCKET_TIMEOUT = int(os.getenv("RABBITMQ_SOCKET_TIMEOUT", "3"))
+EVENTS_IN_PROCESS_DISPATCH = os.getenv(
+    "EVENTS_IN_PROCESS_DISPATCH",
+    "True" if _RUNNING_TESTS else "False",
+).lower() in ("true", "1", "yes")

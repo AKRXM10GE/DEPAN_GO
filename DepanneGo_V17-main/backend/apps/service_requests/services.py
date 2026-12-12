@@ -9,12 +9,9 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from apps.accounts.models import User
 from apps.common.choices import ApprovalStatus
 from apps.depanneurs.models import DepanneurProfile
+from apps.events.publisher import publish_domain_event
 from apps.mechanics.models import MechanicProfile
 from apps.messaging.services import ensure_conversation_for_request
-from apps.notifications.services import (
-    notify_request_created,
-    notify_request_status_changed,
-)
 from apps.tracking.services import record_tracking_event
 
 from .choices import (
@@ -169,7 +166,18 @@ def create_service_request(
         )
 
         ensure_conversation_for_request(service_request)
-        transaction.on_commit(lambda: notify_request_created(service_request))
+        provider_user = service_request.assigned_provider_user
+        publish_domain_event(
+            routing_key="request.created",
+            payload={
+                "request_id": str(service_request.id),
+                "reference_code": service_request.reference_code,
+                "request_mode": service_request.request_mode,
+                "driver_id": str(service_request.driver_id),
+                "provider_user_id": str(provider_user.id) if provider_user else None,
+                "new_status": service_request.status,
+            },
+        )
 
     return service_request
 
@@ -215,6 +223,7 @@ def transition_request_status(*, service_request_id, actor_user, new_status, not
             )
 
         now = timezone.now()
+        old_status = service_request.status
         service_request.status = new_status
         update_fields = ["status", "updated_at"]
 
@@ -236,8 +245,18 @@ def transition_request_status(*, service_request_id, actor_user, new_status, not
             note=note or f"Status updated to {new_status}.",
         )
 
-        transaction.on_commit(
-            lambda: notify_request_status_changed(service_request, new_status)
+        provider_user = service_request.assigned_provider_user
+        publish_domain_event(
+            routing_key="request.status_changed",
+            payload={
+                "request_id": str(service_request.id),
+                "reference_code": service_request.reference_code,
+                "request_mode": service_request.request_mode,
+                "driver_id": str(service_request.driver_id),
+                "provider_user_id": str(provider_user.id) if provider_user else None,
+                "old_status": old_status,
+                "new_status": new_status,
+            },
         )
 
     return service_request
