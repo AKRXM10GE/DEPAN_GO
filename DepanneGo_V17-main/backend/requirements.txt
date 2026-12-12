@@ -1,9 +1,0 @@
-Django>=5.1,<6.1
-djangorestframework>=3.15
-djangorestframework-simplejwt>=5.3
-psycopg[binary]>=3.2
-django-cors-headers>=4.4
-python-dotenv>=1.0
-Pillow>=11.0
-cryptography>=42.0
-pika>=1.3
