@@ -66,6 +66,7 @@ LOCAL_APPS = [
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
 MIDDLEWARE = [
+    "apps.common.middleware.InstanceHeaderMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -187,10 +188,9 @@ RABBITMQ_API_QUEUE = os.getenv("RABBITMQ_API_QUEUE", "depannego.api.users")
 RABBITMQ_MAX_RETRIES = int(os.getenv("RABBITMQ_MAX_RETRIES", "3"))
 RABBITMQ_SOCKET_TIMEOUT = int(os.getenv("RABBITMQ_SOCKET_TIMEOUT", "3"))
 
-# Internal service-to-service communication (Phase 4)
-NOTIFICATION_SERVICE_URL = os.getenv(
-    "NOTIFICATION_SERVICE_URL", "http://127.0.0.1:8004"
-)
+# Internal service-to-service communication & Consul discovery (Phases 4 & 6)
+CONSUL_HTTP_ADDR = os.getenv("CONSUL_HTTP_ADDR", "http://127.0.0.1:8500")
+NOTIFICATION_SERVICE_URL = os.getenv("NOTIFICATION_SERVICE_URL", "")
 NOTIFICATION_STATS_TIMEOUT = float(os.getenv("NOTIFICATION_STATS_TIMEOUT", "1.5"))
 INTERNAL_SERVICE_SECRET = os.getenv(
     "INTERNAL_SERVICE_SECRET", "dev-internal-secret"

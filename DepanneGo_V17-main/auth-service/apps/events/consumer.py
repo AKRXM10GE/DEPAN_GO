@@ -1,13 +1,75 @@
 import json
 import logging
+import time
 
 import pika
 from django.conf import settings
+from django.db import close_old_connections, connection
+from django.utils import timezone
 
 from .broker import create_rabbitmq_connection, declare_topology
 from .handlers import process_domain_event
+from .models import ConsumerHeartbeat
 
 logger = logging.getLogger(__name__)
+CONSUMER_NAME = "auth-consumer"
+HEARTBEAT_STALE_SECONDS = 30
+
+
+def record_consumer_heartbeat(
+    *,
+    status: str,
+    messages_processed: int = 0,
+    restarts: int = 0,
+    last_error: str = "",
+) -> None:
+    try:
+        if not connection.in_atomic_block:
+            close_old_connections()
+        ConsumerHeartbeat.objects.update_or_create(
+            consumer_name=CONSUMER_NAME,
+            defaults={
+                "queue_name": settings.RABBITMQ_AUTH_QUEUE,
+                "status": status,
+                "messages_processed": messages_processed,
+                "restarts": restarts,
+                "last_error": (last_error or "")[:1000],
+                "last_heartbeat_at": timezone.now(),
+            },
+        )
+    except Exception as exc:
+        logger.debug("Unable to persist auth consumer heartbeat: %s", exc)
+
+
+def get_consumer_health_snapshot() -> dict:
+    try:
+        hb = ConsumerHeartbeat.objects.filter(consumer_name=CONSUMER_NAME).first()
+    except Exception:
+        return {
+            "status": "unknown",
+            "queue": settings.RABBITMQ_AUTH_QUEUE,
+            "connected": False,
+            "stale": True,
+        }
+    if hb is None:
+        return {
+            "status": "not_started",
+            "queue": settings.RABBITMQ_AUTH_QUEUE,
+            "connected": False,
+            "stale": True,
+        }
+    age_seconds = (timezone.now() - hb.last_heartbeat_at).total_seconds()
+    stale = age_seconds > HEARTBEAT_STALE_SECONDS
+    return {
+        "status": hb.status,
+        "queue": hb.queue_name,
+        "connected": hb.status == "connected" and not stale,
+        "stale": stale,
+        "messages_processed": hb.messages_processed,
+        "restarts": hb.restarts,
+        "last_error": hb.last_error,
+        "last_heartbeat_at": hb.last_heartbeat_at.isoformat(),
+    }
 
 
 def process_delivery(channel, method, properties, body: bytes) -> str:
@@ -51,13 +113,23 @@ def process_delivery(channel, method, properties, body: bytes) -> str:
     return "acked"
 
 
-def consume_auth_events(*, max_messages: int | None = None) -> int:
+def consume_auth_events(
+    *,
+    max_messages: int | None = None,
+    restarts: int = 0,
+    total_processed: int = 0,
+) -> int:
     connection = create_rabbitmq_connection()
     processed = 0
     try:
         channel = connection.channel()
         declare_topology(channel)
         channel.basic_qos(prefetch_count=10)
+        record_consumer_heartbeat(
+            status="connected",
+            messages_processed=total_processed,
+            restarts=restarts,
+        )
 
         if max_messages is not None:
             while processed < max_messages:
@@ -69,20 +141,84 @@ def consume_auth_events(*, max_messages: int | None = None) -> int:
                     break
                 process_delivery(channel, method, properties, body)
                 processed += 1
+            record_consumer_heartbeat(
+                status="connected",
+                messages_processed=total_processed + processed,
+                restarts=restarts,
+            )
             return processed
 
         def _callback(ch, method, properties, body):
             nonlocal processed
             process_delivery(ch, method, properties, body)
             processed += 1
+            record_consumer_heartbeat(
+                status="connected",
+                messages_processed=total_processed + processed,
+                restarts=restarts,
+            )
 
         channel.basic_consume(
             queue=settings.RABBITMQ_AUTH_QUEUE,
             on_message_callback=_callback,
             auto_ack=False,
         )
-        channel.start_consuming()
+        while connection.is_open:
+            connection.process_data_events(time_limit=5)
+            record_consumer_heartbeat(
+                status="connected",
+                messages_processed=total_processed + processed,
+                restarts=restarts,
+            )
     finally:
         if connection.is_open:
             connection.close()
     return processed
+
+
+def supervise_auth_consumer(*, max_cycles: int | None = None) -> None:
+    """Supervise the auth-service RabbitMQ consumer with automatic restarts."""
+    restarts = 0
+    total_processed = 0
+    backoff_step = 0
+    cycle = 0
+
+    while max_cycles is None or cycle < max_cycles:
+        cycle += 1
+        try:
+            record_consumer_heartbeat(
+                status="starting",
+                messages_processed=total_processed,
+                restarts=restarts,
+            )
+            total_processed += consume_auth_events(
+                restarts=restarts,
+                total_processed=total_processed,
+            )
+            backoff_step = 0
+        except KeyboardInterrupt:
+            record_consumer_heartbeat(
+                status="stopped",
+                messages_processed=total_processed,
+                restarts=restarts,
+            )
+            raise
+        except Exception as exc:
+            restarts += 1
+            backoff_step += 1
+            wait_seconds = min(15, 2 ** min(backoff_step, 4))
+            logger.warning(
+                "Auth consumer disconnected (%s); restarting in %ss (restart #%s).",
+                exc,
+                wait_seconds,
+                restarts,
+            )
+            record_consumer_heartbeat(
+                status="reconnecting",
+                messages_processed=total_processed,
+                restarts=restarts,
+                last_error=str(exc),
+            )
+            if max_cycles is not None and cycle >= max_cycles:
+                break
+            time.sleep(wait_seconds)

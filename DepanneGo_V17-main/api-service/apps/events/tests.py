@@ -225,3 +225,80 @@ class EventsAndRabbitMQTests(TestCase):
         self.assertEqual(pub_kwargs["properties"].delivery_mode, 2)
         self.assertEqual(json.loads(pub_kwargs["body"].decode("utf-8"))["event_id"], "abc")
         mock_conn.close.assert_called_once()
+
+    def test_health_x_instance_consul_discovery_and_consumer_supervision(self):
+        import os
+        from rest_framework.test import APIClient
+        from apps.administration.services import fetch_notification_stats
+        from apps.events.consul_support import (
+            build_consul_registration,
+            discover_service_url,
+        )
+        from apps.events.consumer import (
+            record_consumer_heartbeat,
+            supervise_api_user_consumer,
+        )
+
+        record_consumer_heartbeat(status="connected", messages_processed=11, restarts=0)
+        with patch.dict(os.environ, {"INSTANCE_ID": "api-1"}):
+            client = APIClient()
+            resp = client.get("/api/v1/health/")
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp["X-Instance"], "api-1")
+            self.assertEqual(resp.data["database"], "ok")
+            self.assertTrue(resp.data["consumer"]["connected"])
+            self.assertEqual(resp.data["consumer"]["messages_processed"], 11)
+
+        with (
+            patch(
+                "apps.events.consumer.consume_api_user_events",
+                side_effect=RuntimeError("AMQP lost"),
+            ),
+            patch("apps.events.consumer.time.sleep") as mock_sleep,
+        ):
+            supervise_api_user_consumer(max_cycles=2)
+        self.assertEqual(mock_sleep.call_count, 1)
+        resp_after = client.get("/api/v1/health/")
+        self.assertEqual(resp_after.data["consumer"]["status"], "reconnecting")
+        self.assertEqual(resp_after.data["consumer"]["restarts"], 2)
+
+        with patch.dict(
+            os.environ,
+            {
+                "CONSUL_HTTP_ADDR": "http://192.168.56.11:8500",
+                "INSTANCE_ID": "api-2",
+                "SERVICE_ADDRESS": "192.168.56.13",
+                "SERVICE_PORT": "8002",
+            },
+        ):
+            reg = build_consul_registration()
+            self.assertEqual(reg["ID"], "api-service-api-2")
+            self.assertEqual(reg["Port"], 8002)
+            self.assertEqual(reg["Check"]["HTTP"], "http://192.168.56.13:8002/api/v1/health/")
+
+            def _fake_urlopen(req, timeout=None):
+                resp = MagicMock()
+                if "/v1/health/service/notification-service" in req.full_url:
+                    resp.read.return_value = json.dumps(
+                        [{"Service": {"Address": "192.168.56.14", "Port": 8004}}]
+                    ).encode("utf-8")
+                elif req.full_url == "http://192.168.56.14:8004/internal/notifications/stats/":
+                    resp.read.return_value = json.dumps(
+                        {"total_notifications": 9, "unread_notifications": 3}
+                    ).encode("utf-8")
+                else:
+                    raise AssertionError(f"Unexpected URL requested: {req.full_url}")
+                resp.__enter__.return_value = resp
+                return resp
+
+            with patch("urllib.request.urlopen", side_effect=_fake_urlopen) as mock_open:
+                resolved = discover_service_url("notification-service")
+                self.assertEqual(resolved, "http://192.168.56.14:8004")
+                stats = fetch_notification_stats()
+                self.assertEqual(
+                    stats, {"total_notifications": 9, "unread_notifications": 3}
+                )
+                self.assertEqual(
+                    mock_open.call_args_list[-1].args[0].full_url,
+                    "http://192.168.56.14:8004/internal/notifications/stats/",
+                )

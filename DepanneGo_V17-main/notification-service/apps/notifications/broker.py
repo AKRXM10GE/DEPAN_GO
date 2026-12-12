@@ -12,6 +12,7 @@ def create_rabbitmq_connection():
     params = pika.URLParameters(settings.RABBITMQ_URL)
     params.socket_timeout = getattr(settings, "RABBITMQ_SOCKET_TIMEOUT", 3)
     params.blocked_connection_timeout = getattr(settings, "RABBITMQ_SOCKET_TIMEOUT", 3)
+    params.heartbeat = 30
     return pika.BlockingConnection(params)
 
 

@@ -15,6 +15,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 
 from apps.accounts.models import User
 from apps.common.choices import ApprovalStatus
+from apps.events.consul_support import discover_service_url
 from apps.events.publisher import publish_domain_event
 from apps.depanneurs.models import DepanneurProfile
 from apps.mechanics.models import MechanicProfile
@@ -62,7 +63,9 @@ def log_admin_action(*, admin, action, target_type, target_id, reason="", metada
 
 
 def fetch_notification_stats():
-    base_url = getattr(settings, "NOTIFICATION_SERVICE_URL", "").strip().rstrip("/")
+    base_url = (discover_service_url("notification-service") or "").strip().rstrip("/")
+    if not base_url:
+        base_url = getattr(settings, "NOTIFICATION_SERVICE_URL", "").strip().rstrip("/")
     if not base_url:
         return {"total_notifications": 0, "unread_notifications": 0, "available": False}
 

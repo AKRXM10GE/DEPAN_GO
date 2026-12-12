@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.keys/
+.backups/
+.git/
+auth-service/.venv/
+api-service/.venv/
+notification-service/.venv/
+**/__pycache__/
+*.pem

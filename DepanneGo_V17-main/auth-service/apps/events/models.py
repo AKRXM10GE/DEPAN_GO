@@ -39,3 +39,17 @@ class ProcessedEvent(models.Model):
     class Meta:
         db_table = "events_processed_event"
         ordering = ["-processed_at"]
+
+
+class ConsumerHeartbeat(models.Model):
+    consumer_name = models.CharField(max_length=100, primary_key=True)
+    queue_name = models.CharField(max_length=120)
+    status = models.CharField(max_length=32, default="starting")
+    messages_processed = models.PositiveBigIntegerField(default=0)
+    restarts = models.PositiveIntegerField(default=0)
+    last_error = models.TextField(blank=True, default="")
+    last_heartbeat_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "events_consumer_heartbeat"

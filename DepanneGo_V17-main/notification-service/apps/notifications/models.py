@@ -2,6 +2,7 @@ import uuid
 
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 from .choices import NotificationType
 
@@ -54,3 +55,17 @@ class ProcessedEvent(models.Model):
 
     def __str__(self):
         return f"ProcessedEvent({self.routing_key} {self.event_id})"
+
+
+class ConsumerHeartbeat(models.Model):
+    consumer_name = models.CharField(max_length=100, primary_key=True)
+    queue_name = models.CharField(max_length=120)
+    status = models.CharField(max_length=32, default="starting")
+    messages_processed = models.PositiveBigIntegerField(default=0)
+    restarts = models.PositiveIntegerField(default=0)
+    last_error = models.TextField(blank=True, default="")
+    last_heartbeat_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "notifications_consumer_heartbeat"

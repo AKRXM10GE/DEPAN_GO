@@ -380,3 +380,46 @@ class NotificationServiceTests(TestCase):
         self.assertEqual(outcome, "acked")
         channel.basic_ack.assert_called_once_with(delivery_tag=9)
         self.assertEqual(Notification.objects.count(), 1)
+
+    def test_health_reports_consumer_heartbeat_supervision_and_consul_tags(self):
+        import os
+        from apps.notifications.consul_support import build_consul_registration
+        from apps.notifications.consumer import (
+            record_consumer_heartbeat,
+            supervise_notification_consumer,
+        )
+
+        record_consumer_heartbeat(status="connected", messages_processed=7, restarts=0)
+        health = self.client.get("/api/v1/health/")
+        self.assertEqual(health.status_code, status.HTTP_200_OK)
+        self.assertTrue(health.data["consumer"]["connected"])
+        self.assertEqual(health.data["consumer"]["messages_processed"], 7)
+
+        with (
+            patch(
+                "apps.notifications.consumer.consume_notification_events",
+                side_effect=RuntimeError("Broker down"),
+            ),
+            patch("apps.notifications.consumer.time.sleep") as mock_sleep,
+        ):
+            supervise_notification_consumer(max_cycles=2)
+        self.assertEqual(mock_sleep.call_count, 1)
+        health_after = self.client.get("/api/v1/health/")
+        self.assertEqual(health_after.data["consumer"]["status"], "reconnecting")
+        self.assertEqual(health_after.data["consumer"]["restarts"], 2)
+
+        with patch.dict(
+            os.environ,
+            {
+                "INSTANCE_ID": "notif-vm4",
+                "SERVICE_ADDRESS": "192.168.56.14",
+                "SERVICE_PORT": "8004",
+            },
+        ):
+            reg = build_consul_registration()
+            self.assertEqual(reg["ID"], "notification-service-notif-vm4")
+            self.assertEqual(reg["Check"]["HTTP"], "http://192.168.56.14:8004/api/v1/health/")
+            self.assertIn(
+                "traefik.http.routers.notification-service.rule=PathPrefix(`/api/v1/notifications`)",
+                reg["Tags"],
+            )

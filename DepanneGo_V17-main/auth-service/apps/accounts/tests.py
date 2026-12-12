@@ -317,3 +317,62 @@ class AuthServiceAPITests(TestCase):
             ).count(),
             1,
         )
+
+    def test_health_reports_consumer_heartbeat_and_supervision_restarts(self):
+        from apps.events.consumer import record_consumer_heartbeat, supervise_auth_consumer
+
+        record_consumer_heartbeat(status="connected", messages_processed=4, restarts=1)
+        health = self.client.get("/api/v1/health/")
+        self.assertEqual(health.status_code, status.HTTP_200_OK)
+        self.assertEqual(health.data["database"], "ok")
+        self.assertTrue(health.data["consumer"]["connected"])
+        self.assertEqual(health.data["consumer"]["messages_processed"], 4)
+
+        with (
+            patch("apps.events.consumer.consume_auth_events", side_effect=RuntimeError("RabbitMQ reset")),
+            patch("apps.events.consumer.time.sleep") as mock_sleep,
+        ):
+            supervise_auth_consumer(max_cycles=2)
+        self.assertEqual(mock_sleep.call_count, 1)
+        health_after = self.client.get("/api/v1/health/")
+        self.assertEqual(health_after.data["consumer"]["status"], "reconnecting")
+        self.assertEqual(health_after.data["consumer"]["restarts"], 2)
+
+    def test_consul_registration_payload_retries_and_deregister(self):
+        import urllib.error
+        from unittest.mock import MagicMock
+        from apps.events.consul_support import (
+            build_consul_registration,
+            deregister_from_consul,
+            register_in_consul,
+        )
+
+        with patch.dict(
+            os.environ,
+            {
+                "CONSUL_HTTP_ADDR": "http://consul:8500",
+                "INSTANCE_ID": "auth-vm2",
+                "SERVICE_ADDRESS": "192.168.56.12",
+                "SERVICE_PORT": "8000",
+            },
+        ):
+            reg = build_consul_registration()
+            self.assertEqual(reg["ID"], "auth-service-auth-vm2")
+            self.assertEqual(reg["Address"], "192.168.56.12")
+            self.assertEqual(reg["Port"], 8000)
+            self.assertEqual(reg["Check"]["HTTP"], "http://192.168.56.12:8000/api/v1/health/")
+            self.assertIn("traefik.enable=true", reg["Tags"])
+
+            ok_resp = MagicMock(status=200)
+            ok_resp.__enter__.return_value = ok_resp
+            with (
+                patch(
+                    "apps.events.consul_support.urllib.request.urlopen",
+                    side_effect=[urllib.error.URLError("booting"), ok_resp, ok_resp],
+                ) as mock_open,
+                patch("apps.events.consul_support.time.sleep"),
+            ):
+                sid = register_in_consul(max_attempts=3, retry_delay=0.01)
+                self.assertEqual(sid, "auth-service-auth-vm2")
+                deregister_from_consul(sid)
+                self.assertEqual(mock_open.call_count, 3)
