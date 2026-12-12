@@ -11,7 +11,7 @@ HEALTH_URL="${HEALTH_CHECK_URL:-http://${SERVICE_ADDRESS}:${SERVICE_PORT}/health
 
 deregister_service() {
     if [ -n "$CONSUL_ADDR" ]; then
-        curl -fsS -X PUT "${CONSUL_ADDR%/}/v1/agent/service/deregister/${SERVICE_ID}" >/dev/null 2>&1 || true
+        curl -fsS --connect-timeout 3 --max-time 5 -X PUT "${CONSUL_ADDR%/}/v1/agent/service/deregister/${SERVICE_ID}" >/dev/null 2>&1 || true
     fi
 }
 
@@ -43,7 +43,7 @@ EOF
 )
     attempt=1
     while [ "$attempt" -le 30 ]; do
-        if curl -fsS -X PUT -H "Content-Type: application/json" -d "$payload" "${CONSUL_ADDR%/}/v1/agent/service/register" >/dev/null 2>&1; then
+        if curl -fsS --connect-timeout 3 --max-time 5 -X PUT -H "Content-Type: application/json" -d "$payload" "${CONSUL_ADDR%/}/v1/agent/service/register" >/dev/null 2>&1; then
             echo "Registered ${SERVICE_ID} (${SERVICE_ADDRESS}:${SERVICE_PORT}) in Consul"
             return 0
         fi

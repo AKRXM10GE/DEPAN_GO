@@ -50,7 +50,7 @@ services:
       - "--entrypoints.web.address=:80"
       - "--providers.consulcatalog=true"
       - "--providers.consulcatalog.exposedbydefault=false"
-      - "--providers.consulcatalog.endpoint.address=http://${IP_VM1}:8500"
+      - "--providers.consulcatalog.endpoint.address=http://consul:8500"
       - "--providers.consulcatalog.watch=true"
       - "--providers.consulcatalog.refreshinterval=5s"
     ports:
@@ -71,7 +71,7 @@ services:
       - "3000:80"
     environment:
       CONSUL_ENABLED: "True"
-      CONSUL_HTTP_ADDR: http://${IP_VM1}:8500
+      CONSUL_HTTP_ADDR: http://consul:8500
       CONSUL_SERVICE_NAME: frontend
       INSTANCE_ID: frontend-vm1
       SERVICE_ADDRESS: ${IP_VM1}

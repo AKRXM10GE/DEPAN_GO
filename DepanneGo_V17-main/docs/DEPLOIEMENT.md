@@ -77,10 +77,13 @@ sudo ufw allow 22/tcp
 sudo ufw allow 80/tcp                                      # Traefik HTTP frontal (public/client)
 sudo ufw allow 8080/tcp                                    # Dashboard Traefik (démo/admin)
 sudo ufw allow from 192.168.56.0/24 to any port 8500       # Consul HTTP (VM2/VM3/VM4 + UI démo)
-sudo ufw allow from 192.168.56.0/24 to any port 8300:8302  # Consul Serf/RPC
+sudo ufw allow from 192.168.56.0/24 to any port 8300:8302 proto tcp  # Consul Serf/RPC TCP
+sudo ufw allow from 192.168.56.0/24 to any port 8300:8302 proto udp  # Consul Serf UDP
 sudo ufw allow from 192.168.56.0/24 to any port 5672       # RabbitMQ AMQP (VM2/VM3/VM4)
 sudo ufw allow from 192.168.56.0/24 to any port 15672      # RabbitMQ Management UI (admin)
-sudo ufw allow from 192.168.56.11 to any port 3000       # Frontend interne pour Traefik VM1
+sudo ufw allow from 192.168.56.11 to any port 3000               # Frontend interne pour Traefik VM1
+sudo ufw allow from 172.16.0.0/12 to any port 3000               # Health check Consul -> Frontend via bridge Docker VM1
+sudo ufw allow from 172.16.0.0/12 to any port 8500               # Consul HTTP depuis conteneurs locaux VM1
 sudo ufw enable
 ```
 
