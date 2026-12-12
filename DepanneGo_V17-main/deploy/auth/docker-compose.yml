@@ -1,0 +1,85 @@
+services:
+  auth-db:
+    image: postgres:17-alpine
+    # Never expose PostgreSQL port 5432 outside VM2
+    environment:
+      POSTGRES_DB: ${DB_NAME:-auth_db}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - auth_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-auth_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  auth-web:
+    build:
+      context: ../../auth-service
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      SECRET_KEY: ${SECRET_KEY}
+      ALLOWED_HOSTS: ${IP_VM2},${IP_VM1},localhost,127.0.0.1
+      DB_NAME: ${DB_NAME:-auth_db}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_HOST: auth-db
+      DB_PORT: 5432
+      CORS_ALLOWED_ORIGINS: http://${IP_VM1},http://localhost
+      SERVE_MEDIA: "True"
+      JWT_ISSUER: depannego-auth
+      JWT_AUDIENCE: depannego-api
+      JWT_KEY_ID: ${JWT_KEY_ID:-depannego-key-1}
+      JWT_PRIVATE_KEY_PATH: /keys/jwt-private.pem
+      JWT_PUBLIC_KEY_PATH: /keys/jwt-public.pem
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${IP_VM1}:5672/%2F
+      CONSUL_ENABLED: "True"
+      CONSUL_HTTP_ADDR: http://${IP_VM1}:8500
+      CONSUL_SERVICE_NAME: auth-service
+      INSTANCE_ID: auth-vm2
+      SERVICE_ADDRESS: ${IP_VM2}
+      SERVICE_PORT: 8000
+      RUN_MIGRATIONS: "True"
+    volumes:
+      - ${JWT_KEYS_DIR:-../../.keys}:/keys:ro
+      - auth_media_data:/app/media
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  auth-consumer:
+    build:
+      context: ../../auth-service
+    command: ["python", "manage.py", "run_consumer"]
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      SECRET_KEY: ${SECRET_KEY}
+      DB_NAME: ${DB_NAME:-auth_db}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_HOST: auth-db
+      DB_PORT: 5432
+      JWT_PRIVATE_KEY_PATH: /keys/jwt-private.pem
+      JWT_PUBLIC_KEY_PATH: /keys/jwt-public.pem
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${IP_VM1}:5672/%2F
+    volumes:
+      - ${JWT_KEYS_DIR:-../../.keys}:/keys:ro
+    depends_on:
+      auth-web:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "check_consumer"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  auth_db_data:
+  auth_media_data:

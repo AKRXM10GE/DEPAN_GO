@@ -1,0 +1,81 @@
+services:
+  notification-db:
+    image: postgres:17-alpine
+    # Never expose PostgreSQL port 5432 outside VM4
+    environment:
+      POSTGRES_DB: ${DB_NAME:-notification_db}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - notification_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-notification_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  notification-web:
+    build:
+      context: ../../notification-service
+    ports:
+      - "8004:8004"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      SECRET_KEY: ${SECRET_KEY}
+      ALLOWED_HOSTS: ${IP_VM4},${IP_VM3},${IP_VM1},localhost,127.0.0.1
+      DB_NAME: ${DB_NAME:-notification_db}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_HOST: notification-db
+      DB_PORT: 5432
+      CORS_ALLOWED_ORIGINS: http://${IP_VM1},http://localhost
+      JWT_ISSUER: depannego-auth
+      JWT_AUDIENCE: depannego-api
+      JWT_KEY_ID: ${JWT_KEY_ID:-depannego-key-1}
+      JWT_PUBLIC_KEY_PATH: /keys/jwt-public.pem
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${IP_VM1}:5672/%2F
+      CONSUL_ENABLED: "True"
+      CONSUL_HTTP_ADDR: http://${IP_VM1}:8500
+      CONSUL_SERVICE_NAME: notification-service
+      INSTANCE_ID: notification-vm4
+      SERVICE_ADDRESS: ${IP_VM4}
+      SERVICE_PORT: 8004
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET}
+      RUN_MIGRATIONS: "True"
+    volumes:
+      - ${JWT_PUBLIC_KEY_FILE:-../../.keys/jwt-public.pem}:/keys/jwt-public.pem:ro
+    depends_on:
+      notification-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  notification-consumer:
+    build:
+      context: ../../notification-service
+    command: ["python", "manage.py", "run_consumer"]
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      SECRET_KEY: ${SECRET_KEY}
+      DB_NAME: ${DB_NAME:-notification_db}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_HOST: notification-db
+      DB_PORT: 5432
+      JWT_PUBLIC_KEY_PATH: /keys/jwt-public.pem
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${IP_VM1}:5672/%2F
+    volumes:
+      - ${JWT_PUBLIC_KEY_FILE:-../../.keys/jwt-public.pem}:/keys/jwt-public.pem:ro
+    depends_on:
+      notification-web:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "check_consumer"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  notification_db_data:
