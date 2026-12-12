@@ -8,3 +8,10 @@ class NotificationType(models.TextChoices):
     REQUEST_STATUS_UPDATED = "REQUEST_STATUS_UPDATED", "Request Status Updated"
     REQUEST_CANCELLED = "REQUEST_CANCELLED", "Request Cancelled"
     NEW_MESSAGE = "NEW_MESSAGE", "New Message"
+
+
+class RequestStatus:
+    PENDING = "PENDING"
+    ACCEPTED = "ACCEPTED"
+    REFUSED = "REFUSED"
+    CANCELLED = "CANCELLED"

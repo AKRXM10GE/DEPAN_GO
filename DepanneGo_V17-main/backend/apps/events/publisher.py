@@ -3,12 +3,10 @@ import logging
 import uuid
 from datetime import timedelta
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
 from .broker import publish_to_rabbitmq
-from .handlers import handle_event
 from .models import OutboxEvent
 
 logger = logging.getLogger(__name__)
@@ -47,17 +45,6 @@ def dispatch_outbox_event(event_id) -> bool:
         )
         if event is None or event.status == OutboxEvent.Status.PUBLISHED:
             return False
-
-        if getattr(settings, "EVENTS_IN_PROCESS_DISPATCH", False):
-            handle_event(event.routing_key, event.payload)
-            event.attempts += 1
-            event.status = OutboxEvent.Status.PUBLISHED
-            event.published_at = timezone.now()
-            event.last_error = ""
-            event.save(
-                update_fields=["attempts", "status", "published_at", "last_error"]
-            )
-            return True
 
         try:
             publish_to_rabbitmq(event.routing_key, event.payload)

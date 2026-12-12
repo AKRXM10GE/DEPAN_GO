@@ -1,50 +1,50 @@
+import uuid
+
 from django.db import IntegrityError, transaction
+from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
-from apps.service_requests.choices import RequestStatus
+from .choices import NotificationType, RequestStatus
+from .models import Notification, ProcessedEvent
 
-from .choices import NotificationType
-from .models import Notification
+
+def _to_uuid(value):
+    if value is None or value == "":
+        return None
+    if isinstance(value, uuid.UUID):
+        return value
+    return uuid.UUID(str(value))
 
 
 def create_notification(
     *,
-    recipient=None,
-    recipient_id=None,
+    recipient_id,
     notification_type,
     title,
     message,
-    service_request=None,
     service_request_id=None,
-    related_message=None,
     related_message_id=None,
 ):
-    resolved_recipient_id = (
-        recipient.id if recipient is not None else recipient_id
-    )
-    resolved_request_id = (
-        service_request.id if service_request is not None else service_request_id
-    )
-    resolved_message_id = (
-        related_message.id if related_message is not None else related_message_id
-    )
-    if resolved_recipient_id is None:
+    recipient_uuid = _to_uuid(recipient_id)
+    request_uuid = _to_uuid(service_request_id)
+    message_uuid = _to_uuid(related_message_id)
+    if recipient_uuid is None:
         return None
 
-    if resolved_message_id is not None:
+    if message_uuid is not None:
         existing = Notification.objects.filter(
-            recipient_id=resolved_recipient_id,
+            recipient_id=recipient_uuid,
             notification_type=notification_type,
-            related_message_id=resolved_message_id,
+            related_message_id=message_uuid,
         ).first()
         if existing is not None:
             return existing
-    elif resolved_request_id is not None:
+    elif request_uuid is not None:
         dedupe_filter = {
-            "recipient_id": resolved_recipient_id,
+            "recipient_id": recipient_uuid,
             "notification_type": notification_type,
-            "service_request_id": resolved_request_id,
+            "service_request_id": request_uuid,
         }
         if notification_type == NotificationType.REQUEST_STATUS_UPDATED:
             dedupe_filter["message"] = message
@@ -55,19 +55,19 @@ def create_notification(
     try:
         with transaction.atomic():
             return Notification.objects.create(
-                recipient_id=resolved_recipient_id,
+                recipient_id=recipient_uuid,
                 notification_type=notification_type,
                 title=title,
                 message=message,
-                service_request_id=resolved_request_id,
-                related_message_id=resolved_message_id,
+                service_request_id=request_uuid,
+                related_message_id=message_uuid,
             )
     except IntegrityError:
-        if resolved_message_id is not None:
+        if message_uuid is not None:
             return Notification.objects.filter(
-                recipient_id=resolved_recipient_id,
+                recipient_id=recipient_uuid,
                 notification_type=notification_type,
-                related_message_id=resolved_message_id,
+                related_message_id=message_uuid,
             ).first()
         raise
 
@@ -147,57 +147,41 @@ def handle_message_sent_payload(payload: dict):
     )
 
 
-def notify_request_created(service_request):
-    provider_user = service_request.assigned_provider_user
-    if provider_user is None:
-        return None
-    return handle_request_created_payload(
-        {
-            "request_id": service_request.id,
-            "reference_code": service_request.reference_code,
-            "request_mode": service_request.request_mode,
-            "driver_id": service_request.driver_id,
-            "provider_user_id": provider_user.id,
-            "new_status": service_request.status,
-        }
-    )
+_EVENT_HANDLERS = {
+    "request.created": handle_request_created_payload,
+    "request.status_changed": handle_request_status_changed_payload,
+    "message.sent": handle_message_sent_payload,
+}
 
 
-def notify_request_status_changed(service_request, new_status):
-    provider_user = service_request.assigned_provider_user
-    return handle_request_status_changed_payload(
-        {
-            "request_id": service_request.id,
-            "reference_code": service_request.reference_code,
-            "request_mode": service_request.request_mode,
-            "driver_id": service_request.driver_id,
-            "provider_user_id": provider_user.id if provider_user else None,
-            "new_status": new_status,
-        }
-    )
+def process_domain_event(routing_key: str, payload: dict) -> bool:
+    handler = _EVENT_HANDLERS.get(routing_key)
+    if handler is None:
+        return False
 
+    raw_event_id = payload.get("event_id")
+    if not raw_event_id:
+        raise ValueError("Missing required 'event_id' in domain event payload.")
+    event_uuid = uuid.UUID(str(raw_event_id))
 
-def notify_new_message(message):
-    conversation = message.conversation
-    recipient_id = (
-        conversation.provider_id
-        if message.sender_id == conversation.driver_id
-        else conversation.driver_id
-    )
-    return handle_message_sent_payload(
-        {
-            "message_id": message.id,
-            "sender_id": message.sender_id,
-            "sender_name": message.sender.full_name,
-            "recipient_id": recipient_id,
-            "request_id": conversation.service_request_id,
-            "reference_code": conversation.service_request.reference_code,
-        }
-    )
+    with transaction.atomic():
+        if ProcessedEvent.objects.filter(event_id=event_uuid).exists():
+            return False
+        try:
+            with transaction.atomic():
+                ProcessedEvent.objects.create(
+                    event_id=event_uuid,
+                    routing_key=routing_key,
+                )
+        except IntegrityError:
+            return False
+
+        handler(payload)
+        return True
 
 
 def mark_notification_read(*, notification, user):
-    if notification.recipient_id != user.id:
+    if str(notification.recipient_id) != str(user.id):
         raise PermissionDenied("You cannot modify another user's notification.")
     if not notification.is_read:
         notification.is_read = True
@@ -208,10 +192,23 @@ def mark_notification_read(*, notification, user):
 
 def mark_all_notifications_read(*, user):
     now = timezone.now()
-    return Notification.objects.filter(recipient=user, is_read=False).update(
-        is_read=True, read_at=now
-    )
+    return Notification.objects.filter(
+        recipient_id=_to_uuid(user.id), is_read=False
+    ).update(is_read=True, read_at=now)
 
 
 def get_unread_notification_count(user):
-    return Notification.objects.filter(recipient=user, is_read=False).count()
+    return Notification.objects.filter(
+        recipient_id=_to_uuid(user.id), is_read=False
+    ).count()
+
+
+def get_notification_stats():
+    stats = Notification.objects.aggregate(
+        total_notifications=Count("id"),
+        unread_notifications=Count("id", filter=Q(is_read=False)),
+    )
+    return {
+        "total_notifications": stats["total_notifications"] or 0,
+        "unread_notifications": stats["unread_notifications"] or 0,
+    }

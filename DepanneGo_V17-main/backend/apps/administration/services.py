@@ -1,6 +1,11 @@
+import json
+import logging
+import urllib.error
+import urllib.request
 from datetime import datetime, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Avg, Count, Q
 from django.db.models.functions import TruncDay, TruncMonth, TruncWeek, TruncYear
@@ -13,7 +18,6 @@ from apps.common.choices import ApprovalStatus
 from apps.depanneurs.models import DepanneurProfile
 from apps.mechanics.models import MechanicProfile
 from apps.messaging.models import Conversation, Message
-from apps.notifications.models import Notification
 from apps.reviews.models import Review
 from apps.reviews.services import recalculate_provider_rating
 from apps.service_requests.choices import (
@@ -25,6 +29,8 @@ from apps.service_requests.models import ServiceRequest
 
 from .choices import AdminAction
 from .models import AdminAuditLog
+
+logger = logging.getLogger(__name__)
 
 _TRUNC_FUNCS = {
     "day": TruncDay,
@@ -52,6 +58,31 @@ def log_admin_action(*, admin, action, target_type, target_id, reason="", metada
         reason=reason or "",
         metadata=metadata or {},
     )
+
+
+def fetch_notification_stats():
+    base_url = getattr(settings, "NOTIFICATION_SERVICE_URL", "").strip().rstrip("/")
+    if not base_url:
+        return {"total_notifications": 0, "unread_notifications": 0, "available": False}
+
+    url = f"{base_url}/internal/notifications/stats/"
+    secret = getattr(settings, "INTERNAL_SERVICE_SECRET", "")
+    timeout = float(getattr(settings, "NOTIFICATION_STATS_TIMEOUT", 1.5))
+    req = urllib.request.Request(
+        url,
+        headers={"X-Internal-Secret": secret, "Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return {
+                "total_notifications": int(data.get("total_notifications", 0)),
+                "unread_notifications": int(data.get("unread_notifications", 0)),
+            }
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+        logger.warning("notification-service stats unavailable: %s", exc)
+        return {"total_notifications": 0, "unread_notifications": 0, "available": False}
 
 
 def get_dashboard_stats():
@@ -100,10 +131,7 @@ def get_dashboard_stats():
         else Decimal("0.00")
     )
 
-    notif_stats = Notification.objects.aggregate(
-        total_notifications=Count("id"),
-        unread_notifications=Count("id", filter=Q(is_read=False)),
-    )
+    notif_stats = fetch_notification_stats()
 
     return {
         "users": user_stats,

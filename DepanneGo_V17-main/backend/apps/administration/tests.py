@@ -1,5 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
+import urllib.error
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -155,7 +157,11 @@ class AdminDashboardAndManagementTests(TestCase):
     def test_dashboard_stats_and_activity_analytics(self):
         self.client.force_authenticate(user=self.admin)
 
-        stats_resp = self.client.get("/api/v1/admin/dashboard/stats/")
+        with patch(
+            "apps.administration.services.fetch_notification_stats",
+            return_value={"total_notifications": 4, "unread_notifications": 2},
+        ):
+            stats_resp = self.client.get("/api/v1/admin/dashboard/stats/")
         self.assertEqual(stats_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(stats_resp.data["users"]["total_users"], 6)
         self.assertEqual(stats_resp.data["users"]["active_users"], 5)
@@ -167,7 +173,18 @@ class AdminDashboardAndManagementTests(TestCase):
         self.assertEqual(stats_resp.data["reviews"]["average_platform_rating"], "5.00")
         self.assertEqual(stats_resp.data["messaging"]["total_conversations"], 1)
         self.assertEqual(stats_resp.data["messaging"]["total_messages"], 1)
-        self.assertGreaterEqual(stats_resp.data["notifications"]["total_notifications"], 1)
+        self.assertEqual(stats_resp.data["notifications"]["total_notifications"], 4)
+        self.assertEqual(stats_resp.data["notifications"]["unread_notifications"], 2)
+
+        # Fallback when notification-service is down/unreachable
+        with patch(
+            "apps.administration.services.urllib.request.urlopen",
+            side_effect=urllib.error.URLError("Connection refused"),
+        ):
+            fallback_resp = self.client.get("/api/v1/admin/dashboard/stats/")
+        self.assertEqual(fallback_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(fallback_resp.data["notifications"]["total_notifications"], 0)
+        self.assertFalse(fallback_resp.data["notifications"]["available"])
 
         today = timezone.localdate()
         activity_resp = self.client.get(

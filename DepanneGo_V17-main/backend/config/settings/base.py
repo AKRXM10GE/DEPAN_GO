@@ -61,7 +61,6 @@ LOCAL_APPS = [
     "apps.service_requests",
     "apps.tracking",
     "apps.messaging",
-    "apps.notifications",
     "apps.reviews",
     "apps.events",
 ]
@@ -194,7 +193,12 @@ RABBITMQ_NOTIFICATION_QUEUE = os.getenv(
 )
 RABBITMQ_MAX_RETRIES = int(os.getenv("RABBITMQ_MAX_RETRIES", "3"))
 RABBITMQ_SOCKET_TIMEOUT = int(os.getenv("RABBITMQ_SOCKET_TIMEOUT", "3"))
-EVENTS_IN_PROCESS_DISPATCH = os.getenv(
-    "EVENTS_IN_PROCESS_DISPATCH",
-    "True" if _RUNNING_TESTS else "False",
-).lower() in ("true", "1", "yes")
+
+# Internal service-to-service communication (Phase 4)
+NOTIFICATION_SERVICE_URL = os.getenv(
+    "NOTIFICATION_SERVICE_URL", "http://127.0.0.1:8004"
+)
+NOTIFICATION_STATS_TIMEOUT = float(os.getenv("NOTIFICATION_STATS_TIMEOUT", "1.5"))
+INTERNAL_SERVICE_SECRET = os.getenv(
+    "INTERNAL_SERVICE_SECRET", "dev-internal-secret"
+)
