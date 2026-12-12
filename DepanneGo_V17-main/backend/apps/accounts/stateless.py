@@ -8,7 +8,19 @@ from rest_framework.exceptions import AuthenticationFailed
 
 from .keys import get_public_keys_by_kid
 
-REQUIRED_CLAIMS = ("sub", "user_id", "role", "iss", "aud", "iat", "exp", "jti")
+REQUIRED_CLAIMS = (
+    "sub",
+    "user_id",
+    "role",
+    "email",
+    "full_name",
+    "phone",
+    "iss",
+    "aud",
+    "iat",
+    "exp",
+    "jti",
+)
 
 
 @dataclass(frozen=True)
@@ -17,6 +29,9 @@ class StatelessUser:
 
     user_id: str
     role: str
+    email: str = ""
+    full_name: str = ""
+    phone: str = ""
     is_authenticated: bool = True
     is_active: bool = True
 
@@ -106,5 +121,8 @@ class StatelessJWTAuthentication(BaseAuthentication):
         principal = StatelessUser(
             user_id=str(payload["user_id"]),
             role=str(payload["role"]),
+            email=str(payload.get("email", "")),
+            full_name=str(payload.get("full_name", "")),
+            phone=str(payload.get("phone", "")),
         )
         return (principal, payload)

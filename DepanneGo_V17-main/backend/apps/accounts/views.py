@@ -3,15 +3,17 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from .serializers import (
+    DepanneGoTokenRefreshSerializer,
     LoginSerializer,
     LogoutSerializer,
     RegisterSerializer,
     UserProfileUpdateSerializer,
     UserPublicSerializer,
 )
+from .tokens import issue_tokens_for_user
 
 
 class RegisterView(APIView):
@@ -22,17 +24,21 @@ class RegisterView(APIView):
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
 
-        refresh = RefreshToken.for_user(user)
+        tokens = issue_tokens_for_user(user)
         user_data = UserPublicSerializer(user, context={"request": request}).data
 
         return Response(
             {
-                "access": str(refresh.access_token),
-                "refresh": str(refresh),
+                "access": tokens["access"],
+                "refresh": tokens["refresh"],
                 "user": user_data,
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class DepanneGoTokenRefreshView(TokenRefreshView):
+    serializer_class = DepanneGoTokenRefreshSerializer
 
 
 class LoginView(APIView):

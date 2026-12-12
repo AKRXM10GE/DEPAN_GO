@@ -1,8 +1,15 @@
+import os
+import tempfile
+import time
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import jwt
+from django.conf import settings
 from django.test import TestCase, override_settings
 from rest_framework import status
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.test import APIClient, APIRequestFactory
 
 from apps.common.choices import ApprovalStatus
@@ -10,6 +17,7 @@ from apps.depanneurs.models import DepanneurProfile
 from apps.drivers.models import DriverProfile
 from apps.mechanics.models import MechanicProfile
 
+from .keys import get_active_key_id, get_jwt_private_key, get_jwt_public_key
 from .models import User
 from .permissions import (
     IsAdmin,
@@ -18,6 +26,7 @@ from .permissions import (
     IsMechanic,
     IsOwnerOrAdmin,
 )
+from .stateless import validate_stateless_jwt
 
 
 @override_settings(ALLOWED_HOSTS=["localhost", "127.0.0.1", "testserver"])
@@ -399,3 +408,192 @@ class AutomaticProfileCreationTests(TestCase):
                 )
 
         self.assertFalse(User.objects.filter(email="rollback_dep@example.com").exists())
+
+
+@override_settings(ALLOWED_HOSTS=["localhost", "127.0.0.1", "testserver"])
+class RS256JWTTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.register_url = "/api/v1/auth/register/"
+        self.login_url = "/api/v1/auth/login/"
+        self.refresh_url = "/api/v1/auth/token/refresh/"
+        self.logout_url = "/api/v1/auth/logout/"
+        self.me_url = "/api/v1/auth/me/"
+
+    def _assert_valid_rs256_token(self, raw_token: str, user: User):
+        header = jwt.get_unverified_header(raw_token)
+        self.assertEqual(header.get("alg"), "RS256")
+        self.assertEqual(header.get("kid"), get_active_key_id())
+
+        payload = jwt.decode(
+            raw_token,
+            get_jwt_public_key(),
+            algorithms=["RS256"],
+            issuer=settings.SIMPLE_JWT["ISSUER"],
+            audience=settings.SIMPLE_JWT["AUDIENCE"],
+        )
+        for claim in (
+            "sub",
+            "user_id",
+            "role",
+            "email",
+            "full_name",
+            "phone",
+            "iss",
+            "aud",
+            "exp",
+            "jti",
+        ):
+            self.assertIn(claim, payload)
+        self.assertEqual(payload["sub"], str(user.id))
+        self.assertEqual(payload["user_id"], str(user.id))
+        self.assertEqual(payload["role"], user.role)
+        self.assertEqual(payload["email"], user.email)
+        self.assertEqual(payload["full_name"], user.full_name)
+        self.assertEqual(payload["phone"], user.phone)
+        return payload
+
+    def test_register_login_and_refresh_emit_rs256_tokens_with_kid_and_claims(self):
+        reg_resp = self.client.post(
+            self.register_url,
+            {
+                "email": "rs256_driver@example.com",
+                "password": "StrongPassword123!",
+                "password_confirm": "StrongPassword123!",
+                "full_name": "RS Driver",
+                "phone": "+213555444333",
+                "role": User.Role.DRIVER,
+            },
+            format="json",
+        )
+        self.assertEqual(reg_resp.status_code, status.HTTP_201_CREATED)
+        user = User.objects.get(email="rs256_driver@example.com")
+
+        self._assert_valid_rs256_token(reg_resp.data["access"], user)
+        self._assert_valid_rs256_token(reg_resp.data["refresh"], user)
+
+        login_resp = self.client.post(
+            self.login_url,
+            {
+                "email": "rs256_driver@example.com",
+                "password": "StrongPassword123!",
+            },
+            format="json",
+        )
+        self.assertEqual(login_resp.status_code, status.HTTP_200_OK)
+        self._assert_valid_rs256_token(login_resp.data["access"], user)
+        self._assert_valid_rs256_token(login_resp.data["refresh"], user)
+
+        refresh_resp = self.client.post(
+            self.refresh_url,
+            {"refresh": login_resp.data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(refresh_resp.status_code, status.HTTP_200_OK)
+        self._assert_valid_rs256_token(refresh_resp.data["access"], user)
+        self._assert_valid_rs256_token(refresh_resp.data["refresh"], user)
+
+        # Protected DRF endpoint accepts RS256 access token
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {refresh_resp.data['access']}"
+        )
+        me_resp = self.client.get(self.me_url)
+        self.assertEqual(me_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(me_resp.data["id"], str(user.id))
+
+        # Stateless validator also accepts the issued RS256 token
+        stateless_payload = validate_stateless_jwt(refresh_resp.data["access"])
+        self.assertEqual(stateless_payload["role"], User.Role.DRIVER)
+
+    def test_hs256_tokens_are_strictly_rejected(self):
+        user = User.objects.create_user(
+            email="hs256_victim@example.com",
+            password="StrongPassword123!",
+            full_name="HS Victim",
+            phone="+213555123456",
+            role=User.Role.ADMIN,
+        )
+        now = int(time.time())
+        hs_payload = {
+            "token_type": "access",
+            "sub": str(user.id),
+            "user_id": str(user.id),
+            "role": User.Role.ADMIN,
+            "email": user.email,
+            "full_name": user.full_name,
+            "phone": user.phone,
+            "iss": settings.SIMPLE_JWT["ISSUER"],
+            "aud": settings.SIMPLE_JWT["AUDIENCE"],
+            "iat": now,
+            "exp": now + 600,
+            "jti": "forged-hs256-jti",
+        }
+        hs256_access = jwt.encode(
+            hs_payload,
+            settings.SECRET_KEY,
+            algorithm="HS256",
+            headers={"kid": get_active_key_id()},
+        )
+        hs256_refresh = jwt.encode(
+            {**hs_payload, "token_type": "refresh"},
+            settings.SECRET_KEY,
+            algorithm="HS256",
+            headers={"kid": get_active_key_id()},
+        )
+
+        # DRF JWTAuthentication must reject HS256
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {hs256_access}")
+        self.assertEqual(
+            self.client.get(self.me_url).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        # Token refresh must reject HS256
+        self.client.credentials()
+        self.assertEqual(
+            self.client.post(
+                self.refresh_url, {"refresh": hs256_refresh}, format="json"
+            ).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        # Stateless validator must reject HS256
+        with self.assertRaises(AuthenticationFailed):
+            validate_stateless_jwt(hs256_access)
+
+    def test_rsa_keys_loaded_from_files_outside_git(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            priv_pem = priv.private_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PrivateFormat.PKCS8,
+                encryption_algorithm=serialization.NoEncryption(),
+            )
+            pub_pem = priv.public_key().public_bytes(
+                encoding=serialization.Encoding.PEM,
+                format=serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+            priv_file = tmp_path / "jwt-private.pem"
+            pub_file = tmp_path / "jwt-public.pem"
+            priv_file.write_bytes(priv_pem)
+            pub_file.write_bytes(pub_pem)
+
+            with patch.dict(
+                os.environ,
+                {
+                    "JWT_PRIVATE_KEY": "",
+                    "JWT_PUBLIC_KEY": "",
+                    "JWT_PRIVATE_KEY_PATH": str(priv_file),
+                    "JWT_PUBLIC_KEY_PATH": str(pub_file),
+                },
+            ):
+                loaded_priv = get_jwt_private_key()
+                loaded_pub = get_jwt_public_key()
+                self.assertIn("BEGIN PRIVATE KEY", loaded_priv)
+                self.assertIn("BEGIN PUBLIC KEY", loaded_pub)
+                self.assertEqual(loaded_priv, priv_pem.decode("utf-8"))
+                self.assertEqual(loaded_pub, pub_pem.decode("utf-8"))

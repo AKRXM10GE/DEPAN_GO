@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import update_last_login
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -5,13 +6,15 @@ from django.db import transaction
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.exceptions import TokenError
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.settings import api_settings
 
 from apps.depanneurs.models import DepanneurProfile
 from apps.drivers.models import DriverProfile
 from apps.mechanics.models import MechanicProfile
 
 from .models import User
+from .tokens import DepanneGoRefreshToken, issue_tokens_for_user, populate_user_claims
 
 
 class UserPublicSerializer(serializers.ModelSerializer):
@@ -118,13 +121,56 @@ class LoginSerializer(serializers.Serializer):
             raise AuthenticationFailed("This account is inactive.")
 
         update_last_login(None, user)
-        refresh = RefreshToken.for_user(user)
+        tokens = issue_tokens_for_user(user)
 
         return {
-            "access": str(refresh.access_token),
-            "refresh": str(refresh),
+            "access": tokens["access"],
+            "refresh": tokens["refresh"],
             "user": UserPublicSerializer(user, context=self.context).data,
         }
+
+
+class DepanneGoTokenRefreshSerializer(TokenRefreshSerializer):
+    token_class = DepanneGoRefreshToken
+
+    def validate(self, attrs):
+        refresh = self.token_class(attrs["refresh"])
+
+        user_id = refresh.payload.get(api_settings.USER_ID_CLAIM)
+        user = None
+        if user_id:
+            try:
+                user = get_user_model().objects.get(
+                    **{api_settings.USER_ID_FIELD: user_id}
+                )
+            except get_user_model().DoesNotExist:
+                raise AuthenticationFailed(
+                    self.error_messages["no_active_account"],
+                    "no_active_account",
+                )
+            if not api_settings.USER_AUTHENTICATION_RULE(user):
+                raise AuthenticationFailed(
+                    self.error_messages["no_active_account"],
+                    "no_active_account",
+                )
+            populate_user_claims(refresh, user)
+
+        data = {"access": str(refresh.access_token)}
+
+        if api_settings.ROTATE_REFRESH_TOKENS:
+            if api_settings.BLACKLIST_AFTER_ROTATION:
+                try:
+                    refresh.blacklist()
+                except AttributeError:
+                    pass
+
+            refresh.set_jti()
+            refresh.set_exp()
+            refresh.set_iat()
+            refresh.outstand()
+            data["refresh"] = str(refresh)
+
+        return data
 
 
 class LogoutSerializer(serializers.Serializer):
@@ -135,7 +181,7 @@ class LogoutSerializer(serializers.Serializer):
         if not token_str:
             raise serializers.ValidationError("Refresh token is required.")
         try:
-            self.token = RefreshToken(token_str)
+            self.token = DepanneGoRefreshToken(token_str)
         except TokenError:
             raise serializers.ValidationError("Invalid or expired refresh token.")
         return token_str

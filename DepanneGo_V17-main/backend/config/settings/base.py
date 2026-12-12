@@ -7,6 +7,8 @@ import sys
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
+from apps.accounts.keys import get_jwt_private_key, get_jwt_public_key
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -150,13 +152,24 @@ REST_FRAMEWORK = {
     ),
 }
 
-# SimpleJWT defaults
+# SimpleJWT RS256 configuration (Phase 3)
+JWT_ISSUER = os.getenv("JWT_ISSUER", "depannego-auth")
+JWT_AUDIENCE = os.getenv("JWT_AUDIENCE", "depannego-api")
+
 SIMPLE_JWT = {
+    "ALGORITHM": "RS256",
+    "SIGNING_KEY": get_jwt_private_key(),
+    "VERIFYING_KEY": get_jwt_public_key(),
+    "ISSUER": JWT_ISSUER,
+    "AUDIENCE": JWT_AUDIENCE,
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
     "AUTH_HEADER_TYPES": ("Bearer",),
+    "AUTH_TOKEN_CLASSES": ("apps.accounts.tokens.DepanneGoAccessToken",),
+    "USER_ID_FIELD": "id",
+    "USER_ID_CLAIM": "user_id",
 }
 
 # CORS

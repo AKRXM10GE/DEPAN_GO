@@ -21,7 +21,12 @@ def _read_pem_from_env(value_var: str, path_var: str) -> str | None:
         return raw.replace("\\n", "\n")
     file_path = os.getenv(path_var)
     if file_path:
-        return Path(file_path).read_text(encoding="utf-8")
+        candidate = Path(file_path)
+        if not candidate.is_absolute() and not candidate.exists():
+            backend_relative = Path(__file__).resolve().parent.parent.parent / file_path
+            if backend_relative.exists():
+                candidate = backend_relative
+        return candidate.read_text(encoding="utf-8")
     return None
 
 
@@ -66,6 +71,8 @@ def get_jwt_public_key() -> str:
             encoding=serialization.Encoding.PEM,
             format=serialization.PublicFormat.SubjectPublicKeyInfo,
         ).decode("utf-8")
+    if os.getenv("DJANGO_SETTINGS_MODULE") == "config.settings.prod":
+        raise RuntimeError("JWT_PUBLIC_KEY or JWT_PUBLIC_KEY_PATH must be set in production.")
     _, public_pem = _get_or_create_dev_keypair()
     return public_pem
 
