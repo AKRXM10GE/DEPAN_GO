@@ -22,7 +22,7 @@ const MECHANIC_WORKFLOW_STEPS = [
 ];
 
 export default function TrackingPage() {
-  const { selectedProvider, activeRequest, activeRequestId } = useAppData();
+  const { selectedProvider, activeRequest, activeRequestId, setRatingRequest } = useAppData();
   const { go } = useNavigation();
 
   const [tracking, setTracking] = useState(null);
@@ -126,7 +126,10 @@ export default function TrackingPage() {
             <PrimaryButton
               outline
               disabled={currentStatus !== 'COMPLETED'}
-              onClick={() => go('rating')}
+              onClick={() => {
+                setRatingRequest(activeRequest);
+                go('rating');
+              }}
             >
               {currentStatus === 'COMPLETED' ? 'Terminer & Évaluer' : 'Évaluation après clôture'}
             </PrimaryButton>

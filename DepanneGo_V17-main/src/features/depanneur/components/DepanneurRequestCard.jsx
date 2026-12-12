@@ -9,7 +9,8 @@ export default function DepanneurRequestCard({
   onRefuse,
   onMarkEnRoute,
   onMarkCompleted,
-  onSendGps
+  onSendGps,
+  onOpenChat
 }) {
   return (
     <div className="admin-card">
@@ -82,6 +83,14 @@ export default function DepanneurRequestCard({
             onClick={() => onMarkCompleted(req)}
           >
             TERMINER
+          </button>
+        </div>
+      )}
+
+      {onOpenChat && (
+        <div className="admin-actions" style={{ marginTop: 8 }}>
+          <button type="button" className="btn btn-outline" onClick={() => onOpenChat(req)}>
+            DISCUTER AVEC LE CLIENT
           </button>
         </div>
       )}

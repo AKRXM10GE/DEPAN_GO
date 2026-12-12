@@ -2,18 +2,22 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Phone, Plus, Send } from 'lucide-react';
 import { PageHeader } from '../../../app/layouts/AppLayout.jsx';
 import Avatar from '../../../components/common/Avatar.jsx';
+import { isWorkerRole } from '../../../constants/roles.js';
 import { useAppData } from '../../../context/AppDataContext.jsx';
 import { useAuth } from '../../../context/AuthContext.jsx';
 import { useNavigation } from '../../../context/NavigationContext.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
+import { getInitials } from '../../../utils/formatters.js';
 import { messagingService } from '../../shared/services/messagingService.js';
 
 export default function ChatPage() {
-  const { userProfile } = useAuth();
-  const { selectedProvider, activeRequest } = useAppData();
+  const { userProfile, role } = useAuth();
+  const { selectedProvider, activeRequest, chatRequestId, setChatRequestId } = useAppData();
   const { go } = useNavigation();
   const { notify } = useToast();
 
+  const isWorker = isWorkerRole(role);
+  const [conversations, setConversations] = useState([]);
   const [conversation, setConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,9 +27,13 @@ export default function ChatPage() {
   const loadConversationAndMessages = useCallback(async () => {
     try {
       const convs = await messagingService.listConversations();
+      setConversations(convs);
+
+      const targetReqId = chatRequestId || activeRequest?.id;
       const matched =
-        convs.find((c) => activeRequest?.id && c.service_request_id === activeRequest.id) ||
-        convs.find((c) => selectedProvider?.name && c.provider_name === selectedProvider.name) ||
+        convs.find((c) => targetReqId && c.service_request_id === targetReqId) ||
+        (!isWorker &&
+          convs.find((c) => selectedProvider?.name && c.provider_name === selectedProvider.name)) ||
         convs[0] ||
         null;
 
@@ -44,7 +52,7 @@ export default function ChatPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeRequest?.id, selectedProvider?.name]);
+  }, [activeRequest?.id, chatRequestId, isWorker, selectedProvider?.name]);
 
   useEffect(() => {
     loadConversationAndMessages();
@@ -67,27 +75,57 @@ export default function ChatPage() {
     }
   };
 
+  const contactName = isWorker
+    ? conversation?.driver_name || 'Client'
+    : conversation?.provider_name || selectedProvider?.name || 'Professionnel';
+  const contactInitials = getInitials(contactName);
+  const contactPhoto = isWorker ? null : selectedProvider?.photo || null;
+
   return (
     <>
-      <PageHeader title="Messagerie" backTarget="provider-detail" />
+      <PageHeader
+        title="Messagerie"
+        backTarget={isWorker ? 'worker-requests' : 'provider-detail'}
+      />
       <div className="chat-container">
-        {selectedProvider && (
+        {conversations.length > 1 && (
+          <div className="role-pills" style={{ padding: '8px 14px', overflowX: 'auto' }}>
+            {conversations.map((conv) => (
+              <button
+                type="button"
+                key={conv.id}
+                className={conversation?.id === conv.id ? 'selected' : ''}
+                onClick={() => setChatRequestId(conv.service_request_id)}
+              >
+                {conv.reference_code} · {isWorker ? conv.driver_name : conv.provider_name}
+                {conv.unread_count > 0 ? ` (${conv.unread_count})` : ''}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {(conversation || (!isWorker && selectedProvider)) && (
           <div className="chat-contact">
-            <Avatar src={selectedProvider.photo} initials={selectedProvider.initials} />
+            <Avatar src={contactPhoto} initials={contactInitials} />
             <div>
-              <b>{conversation?.provider_name || selectedProvider.name}</b>
+              <b>{contactName}</b>
               <small>
-                <i /> {conversation ? `Demande ${conversation.reference_code}` : selectedProvider.job}
+                <i />{' '}
+                {conversation
+                  ? `Demande ${conversation.reference_code}`
+                  : selectedProvider?.job || 'Messagerie'}
               </small>
             </div>
-            <button
-              type="button"
-              className="round-action"
-              onClick={() => go('provider-call')}
-              aria-label="Appeler"
-            >
-              <Phone size={17} />
-            </button>
+            {!isWorker && (
+              <button
+                type="button"
+                className="round-action"
+                onClick={() => go('provider-call')}
+                aria-label="Appeler"
+              >
+                <Phone size={17} />
+              </button>
+            )}
           </div>
         )}
 
@@ -95,7 +133,9 @@ export default function ChatPage() {
           {loading && <p className="muted">Chargement des messages...</p>}
           {!loading && !conversation && (
             <p className="empty">
-              Aucune conversation active. Créez d’abord une demande d’intervention pour discuter avec ce professionnel.
+              {isWorker
+                ? 'Aucune conversation active. Les discussions apparaissent dès qu’un conducteur crée une demande.'
+                : 'Aucune conversation active. Créez d’abord une demande d’intervention pour discuter avec ce professionnel.'}
             </p>
           )}
           {!loading && conversation && messages.length === 0 && (

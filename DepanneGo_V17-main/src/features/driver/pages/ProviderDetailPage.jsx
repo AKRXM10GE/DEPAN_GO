@@ -21,7 +21,6 @@ export default function ProviderDetailPage() {
     driverLabel,
     vehicleInput,
     setActiveRequest,
-    setLiveCountdownSec,
     refreshDriverRequests
   } = useAppData();
   const { mechanicAllowsRequest } = useDriverProviders();
@@ -74,7 +73,6 @@ export default function ProviderDetailPage() {
         coords: driverCenter || [36.7538, 3.0588]
       });
       setActiveRequest(created);
-      setLiveCountdownSec(342);
       await refreshDriverRequests();
       go('depanneur-live-tracking');
       notify(`Demande ${created.referenceCode} envoyée à ${selectedProvider.name}`);

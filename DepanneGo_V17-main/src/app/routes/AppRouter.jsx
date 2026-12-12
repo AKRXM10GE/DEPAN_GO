@@ -43,6 +43,7 @@ import AdminEmployeeAddPage from '../../features/admin/pages/AdminEmployeeAddPag
 import AdminEmployeeEditPage from '../../features/admin/pages/AdminEmployeeEditPage.jsx';
 import AdminHistoryPage from '../../features/admin/pages/AdminHistoryPage.jsx';
 import AdminProfilePage from '../../features/admin/pages/AdminProfilePage.jsx';
+import AdminServicesPage from '../../features/admin/pages/AdminServicesPage.jsx';
 
 import ProfileEditPage from '../../features/shared/ProfileEditPage.jsx';
 import NotificationsPage from '../../features/shared/NotificationsPage.jsx';
@@ -133,6 +134,8 @@ export default function AppRouter() {
         return <AdminEmployeeAddPage />;
       case 'admin-employee-edit':
         return <AdminEmployeeEditPage />;
+      case 'admin-services':
+        return <AdminServicesPage />;
       case 'admin-history':
         return <AdminHistoryPage />;
       case 'admin-profile':

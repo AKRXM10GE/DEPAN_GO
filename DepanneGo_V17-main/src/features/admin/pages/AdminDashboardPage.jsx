@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, Search, Settings, UserRound, Users } from 'lucide-react';
+import { ChevronRight, Search, Settings, UserRound, Users, Wrench } from 'lucide-react';
 import { PageHeader } from '../../../app/layouts/AppLayout.jsx';
 import PrimaryButton from '../../../components/ui/PrimaryButton.jsx';
 import { useNavigation } from '../../../context/NavigationContext.jsx';
@@ -136,6 +136,11 @@ export default function AdminDashboardPage() {
             <button type="button" className="settings-row" onClick={() => go('admin-performance')}>
               <UserRound size={18} />
               <span>Analytique d’activité</span>
+              <ChevronRight size={17} />
+            </button>
+            <button type="button" className="settings-row" onClick={() => go('admin-services')}>
+              <Wrench size={18} />
+              <span>Catalogue des services</span>
               <ChevronRight size={17} />
             </button>
             <button type="button" className="settings-row" onClick={() => go('admin-profile')}>

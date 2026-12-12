@@ -10,7 +10,8 @@ export default function MechanicRequestCard({
   onRefuse,
   onAdvanceStatus,
   onSaveDiagnostic,
-  onSendGps
+  onSendGps,
+  onOpenChat
 }) {
   const [diagDraft, setDiagDraft] = useState(req.diagnosticNote || '');
 
@@ -103,6 +104,14 @@ export default function MechanicRequestCard({
             </div>
           )}
         </>
+      )}
+
+      {onOpenChat && (
+        <div className="admin-actions" style={{ marginTop: 8 }}>
+          <button type="button" className="btn btn-outline" onClick={() => onOpenChat(req)}>
+            DISCUTER AVEC LE CLIENT
+          </button>
+        </div>
       )}
     </div>
   );

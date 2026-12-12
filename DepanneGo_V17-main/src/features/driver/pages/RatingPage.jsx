@@ -8,23 +8,34 @@ import { useToast } from '../../../context/ToastContext.jsx';
 import { driverService } from '../services/driverService.js';
 
 export default function RatingPage() {
-  const { activeRequest, activeRequestId, selectedProvider, refreshProviders } = useAppData();
+  const {
+    ratingRequest,
+    setRatingRequest,
+    activeRequest,
+    activeRequestId,
+    selectedProvider,
+    refreshProviders,
+    refreshDriverRequests
+  } = useAppData();
   const { go } = useNavigation();
   const { notify } = useToast();
+
+  const targetRequest = ratingRequest || activeRequest;
 
   const [rating, setRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async () => {
-    if (!activeRequest?.id) {
+    if (!targetRequest?.id) {
       notify('Aucune demande terminée sélectionnée.');
       return;
     }
     setSubmitting(true);
     try {
-      await driverService.submitRating(activeRequest.id, { rating, comment: reviewComment });
-      await refreshProviders();
+      await driverService.submitRating(targetRequest.id, { rating, comment: reviewComment });
+      setRatingRequest(null);
+      await Promise.all([refreshProviders(), refreshDriverRequests()]);
       notify('Merci ! Votre évaluation a été enregistrée.');
       go('home');
     } catch (error) {
@@ -44,8 +55,8 @@ export default function RatingPage() {
           </div>
           <h1 className="center">Réparation terminée</h1>
           <p className="muted center">
-            {activeRequest?.referenceCode || activeRequestId || '—'} ·{' '}
-            {activeRequest?.providerName || selectedProvider?.name || 'Prestataire'}
+            {targetRequest?.referenceCode || activeRequestId || '—'} ·{' '}
+            {targetRequest?.providerName || selectedProvider?.name || 'Prestataire'}
           </p>
 
           <h2 className="center subheading">Quelle note donnez-vous ?</h2>

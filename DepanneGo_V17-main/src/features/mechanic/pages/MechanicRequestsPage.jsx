@@ -1,10 +1,14 @@
 import React from 'react';
 import { PageHeader } from '../../../app/layouts/AppLayout.jsx';
 import { ROLES } from '../../../constants/roles.js';
+import { useAppData } from '../../../context/AppDataContext.jsx';
+import { useNavigation } from '../../../context/NavigationContext.jsx';
 import MechanicRequestCard from '../components/MechanicRequestCard.jsx';
 import { useMechanicWorkspace } from '../hooks/useMechanicWorkspace.js';
 
 export default function MechanicRequestsPage() {
+  const { setChatRequestId } = useAppData();
+  const { go } = useNavigation();
   const {
     workerRequests,
     loading,
@@ -16,6 +20,11 @@ export default function MechanicRequestsPage() {
     saveDiagnostic,
     sendGpsUpdate
   } = useMechanicWorkspace();
+
+  const handleOpenChat = (req) => {
+    setChatRequestId(req.id);
+    go('chat');
+  };
 
   return (
     <>
@@ -41,6 +50,7 @@ export default function MechanicRequestsPage() {
               onAdvanceStatus={updateStatus}
               onSaveDiagnostic={saveDiagnostic}
               onSendGps={sendGpsUpdate}
+              onOpenChat={handleOpenChat}
             />
           ))}
         </div>

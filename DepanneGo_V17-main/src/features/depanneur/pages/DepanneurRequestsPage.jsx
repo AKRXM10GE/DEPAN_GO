@@ -1,10 +1,14 @@
 import React from 'react';
 import { PageHeader } from '../../../app/layouts/AppLayout.jsx';
 import { ROLES } from '../../../constants/roles.js';
+import { useAppData } from '../../../context/AppDataContext.jsx';
+import { useNavigation } from '../../../context/NavigationContext.jsx';
 import DepanneurRequestCard from '../components/DepanneurRequestCard.jsx';
 import { useDepanneurWorkspace } from '../hooks/useDepanneurWorkspace.js';
 
 export default function DepanneurRequestsPage() {
+  const { setChatRequestId } = useAppData();
+  const { go } = useNavigation();
   const {
     workerRequests,
     loading,
@@ -16,6 +20,11 @@ export default function DepanneurRequestsPage() {
     markCompleted,
     sendGpsUpdate
   } = useDepanneurWorkspace();
+
+  const handleOpenChat = (req) => {
+    setChatRequestId(req.id);
+    go('chat');
+  };
 
   return (
     <>
@@ -41,6 +50,7 @@ export default function DepanneurRequestsPage() {
               onMarkEnRoute={markEnRoute}
               onMarkCompleted={markCompleted}
               onSendGps={sendGpsUpdate}
+              onOpenChat={handleOpenChat}
             />
           ))}
         </div>

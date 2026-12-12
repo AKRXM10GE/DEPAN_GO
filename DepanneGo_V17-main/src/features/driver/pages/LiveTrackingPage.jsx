@@ -7,6 +7,7 @@ import PrimaryButton from '../../../components/ui/PrimaryButton.jsx';
 import { useAppData } from '../../../context/AppDataContext.jsx';
 import { useNavigation } from '../../../context/NavigationContext.jsx';
 import { useToast } from '../../../context/ToastContext.jsx';
+import { fetchRoute } from '../../../services/maps/osrmService.js';
 import { formatDuration } from '../../../utils/formatters.js';
 import {
   STATUS_LABELS_FR,
@@ -14,29 +15,43 @@ import {
   driverService
 } from '../services/driverService.js';
 
+const STATUS_PROGRESS_PERCENT = {
+  PENDING: 20,
+  ACCEPTED: 45,
+  EN_ROUTE: 75,
+  COMPLETED: 100,
+  CANCELLED: 100,
+  REFUSED: 100
+};
+
+function haversineMeters([lat1, lon1], [lat2, lon2]) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const r = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export default function LiveTrackingPage() {
   const {
     selectedProvider,
     activeRequest,
     setActiveRequest,
+    setRatingRequest,
     driverCenter,
     driverLabel,
-    liveCountdownSec,
-    setLiveCountdownSec,
     refreshDriverRequests
   } = useAppData();
   const { go } = useNavigation();
   const { notify } = useToast();
 
   const [trackingData, setTrackingData] = useState(null);
+  const [estimatedEtaSec, setEstimatedEtaSec] = useState(null);
+  const [estimatedDistanceKm, setEstimatedDistanceKm] = useState(null);
   const [cancelling, setCancelling] = useState(false);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setLiveCountdownSec((prev) => (prev > 1 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [setLiveCountdownSec]);
 
   useEffect(() => {
     if (!activeRequest?.id) return undefined;
@@ -75,8 +90,50 @@ export default function LiveTrackingPage() {
     return selectedProvider;
   }, [selectedProvider, trackingData]);
 
+  const pickupCoords = useMemo(() => {
+    if (activeRequest?.pickupLatitude != null && activeRequest?.pickupLongitude != null) {
+      return [activeRequest.pickupLatitude, activeRequest.pickupLongitude];
+    }
+    return driverCenter || null;
+  }, [activeRequest?.pickupLatitude, activeRequest?.pickupLongitude, driverCenter]);
+
   const currentStatus = trackingData?.current_status || activeRequest?.status || 'PENDING';
-  const progressPercent = Math.max(12, Math.min(100, Math.round((liveCountdownSec / 342) * 72)));
+  const progressPercent = STATUS_PROGRESS_PERCENT[currentStatus] || 20;
+
+  useEffect(() => {
+    if (TERMINAL_REQUEST_STATUSES.includes(currentStatus)) {
+      setEstimatedEtaSec(0);
+      setEstimatedDistanceKm(0);
+      return undefined;
+    }
+
+    const providerCoords = liveProvider?.coords;
+    if (!Array.isArray(providerCoords) || !Array.isArray(pickupCoords)) {
+      setEstimatedEtaSec(null);
+      setEstimatedDistanceKm(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    fetchRoute(providerCoords, pickupCoords, { overview: 'false' })
+      .then((route) => {
+        if (cancelled) return;
+        setEstimatedEtaSec(Math.max(60, Math.round(route.duration)));
+        setEstimatedDistanceKm((route.distance / 1000).toFixed(1));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const meters = haversineMeters(providerCoords, pickupCoords);
+        // Fallback ~35 km/h urban speed
+        const fallbackSec = Math.max(60, Math.round((meters / 1000 / 35) * 3600));
+        setEstimatedEtaSec(fallbackSec);
+        setEstimatedDistanceKm((meters / 1000).toFixed(1));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentStatus, liveProvider?.coords, pickupCoords]);
 
   const handleCancel = async () => {
     if (!activeRequest?.id) {
@@ -121,10 +178,16 @@ export default function LiveTrackingPage() {
           </div>
 
           <div className="glass-eta-card">
-            <span className="eta-label">ESTIMATED ARRIVAL</span>
+            <span className="eta-label">
+              {estimatedDistanceKm !== null && !TERMINAL_REQUEST_STATUSES.includes(currentStatus)
+                ? `ARRIVÉE ESTIMÉE · ${estimatedDistanceKm} KM`
+                : 'ARRIVÉE ESTIMÉE'}
+            </span>
             <div className="eta-timer-row">
-              <span className="eta-big-digits">{formatDuration(liveCountdownSec)}</span>
-              <span className="eta-unit">MIN</span>
+              <span className="eta-big-digits">
+                {estimatedEtaSec !== null ? formatDuration(estimatedEtaSec) : '—'}
+              </span>
+              <span className="eta-unit">{estimatedEtaSec !== null ? 'MIN' : ''}</span>
             </div>
             <div className="eta-progress-track">
               <div className="eta-progress-fill" style={{ width: `${progressPercent}%` }} />
@@ -166,6 +229,7 @@ export default function LiveTrackingPage() {
           <PrimaryButton
             onClick={() => {
               if (currentStatus === 'COMPLETED') {
+                setRatingRequest(activeRequest);
                 go('rating');
               } else {
                 go('home');

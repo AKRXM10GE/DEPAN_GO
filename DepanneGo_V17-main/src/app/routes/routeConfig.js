@@ -20,7 +20,6 @@ export const ROUTE_ROLES = {
   request: [ROLES.DRIVER],
   'request-confirm': [ROLES.DRIVER],
   tracking: [ROLES.DRIVER],
-  chat: [ROLES.DRIVER],
   rating: [ROLES.DRIVER],
   profile: [ROLES.DRIVER],
   history: [ROLES.DRIVER],
@@ -30,6 +29,7 @@ export const ROUTE_ROLES = {
   help: [ROLES.DRIVER],
 
   // Shared authenticated
+  chat: [ROLES.DRIVER, ...WORKER_ROLES],
   'profile-edit': [ROLES.DRIVER, ...WORKER_ROLES],
   notifications: ALL_ROLES,
 
@@ -47,6 +47,7 @@ export const ROUTE_ROLES = {
   'admin-performance': [ROLES.ADMIN],
   'admin-employee-add': [ROLES.ADMIN],
   'admin-employee-edit': [ROLES.ADMIN],
+  'admin-services': [ROLES.ADMIN],
   'admin-history': [ROLES.ADMIN],
   'admin-profile': [ROLES.ADMIN]
 };

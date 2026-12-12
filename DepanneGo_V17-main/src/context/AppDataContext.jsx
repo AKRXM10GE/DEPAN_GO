@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ROLES } from '../constants/roles.js';
 import {
+  TERMINAL_REQUEST_STATUSES,
   driverService,
   formatVehicleLabel
 } from '../features/driver/services/driverService.js';
@@ -37,9 +38,20 @@ export function AppDataProvider({ children }) {
   const [vehicleInput, setVehicleInput] = useState('');
   const [issueDescription, setIssueDescription] = useState('');
   const [trackingStep, setTrackingStep] = useState(0);
-  const [activeRequest, setActiveRequest] = useState(null);
+  const [activeRequest, setActiveRequestState] = useState(null);
+  const [ratingRequest, setRatingRequest] = useState(null);
+  const [chatRequestId, setChatRequestId] = useState(null);
   const [activeRequestId, setActiveRequestId] = useState('');
-  const [liveCountdownSec, setLiveCountdownSec] = useState(342);
+
+  const setActiveRequest = useCallback((nextReq) => {
+    setActiveRequestState((prev) => {
+      const resolved = typeof nextReq === 'function' ? nextReq(prev) : nextReq;
+      if (resolved && TERMINAL_REQUEST_STATUSES.includes(resolved.status)) {
+        return null;
+      }
+      return resolved;
+    });
+  }, []);
 
   const [driverRequests, setDriverRequests] = useState([]);
   const [driverHistory, setDriverHistory] = useState([]);
@@ -49,8 +61,13 @@ export function AppDataProvider({ children }) {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
 
   const historyList = useMemo(() => {
-    const combined = [...driverRequests, ...driverHistory];
-    return combined.map((req) => ({
+    const deduped = new Map();
+    for (const req of [...driverRequests, ...driverHistory]) {
+      if (req?.id) {
+        deduped.set(req.id, req);
+      }
+    }
+    return Array.from(deduped.values()).map((req) => ({
       id: req.id,
       referenceCode: req.referenceCode,
       title: `${req.problemLabel} · ${req.providerName}`,
@@ -97,18 +114,21 @@ export function AppDataProvider({ children }) {
     if (!isAuthenticated || role !== ROLES.DRIVER) return;
     setRequestsLoading(true);
     try {
-      const [activeList, historyItems] = await Promise.all([
+      const [allRequestsList, historyItems] = await Promise.all([
         driverService.listRequests(),
         driverService.listRequestHistory()
       ]);
-      setDriverRequests(activeList);
+      const activeOnly = allRequestsList.filter(
+        (r) => r && !TERMINAL_REQUEST_STATUSES.includes(r.status)
+      );
+      setDriverRequests(allRequestsList);
       setDriverHistory(historyItems);
-      setActiveRequest((prev) => {
+      setActiveRequestState((prev) => {
         if (prev) {
-          const updated = [...activeList, ...historyItems].find((r) => r.id === prev.id);
+          const updated = activeOnly.find((r) => r.id === prev.id);
           if (updated) return updated;
         }
-        return activeList[0] || null;
+        return activeOnly[0] || null;
       });
     } catch {
       // handled per-page if needed
@@ -138,7 +158,9 @@ export function AppDataProvider({ children }) {
       setDriverProfileData(null);
       setDriverRequests([]);
       setDriverHistory([]);
-      setActiveRequest(null);
+      setActiveRequestState(null);
+      setRatingRequest(null);
+      setChatRequestId(null);
       setUnreadNotificationsCount(0);
       return;
     }
@@ -217,10 +239,12 @@ export function AppDataProvider({ children }) {
         setTrackingStep,
         activeRequest,
         setActiveRequest,
+        ratingRequest,
+        setRatingRequest,
+        chatRequestId,
+        setChatRequestId,
         activeRequestId,
         setActiveRequestId,
-        liveCountdownSec,
-        setLiveCountdownSec,
         driverRequests,
         driverHistory,
         requestsLoading,

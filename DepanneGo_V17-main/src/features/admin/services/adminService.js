@@ -79,5 +79,22 @@ export const adminService = {
 
   async updateAdminProfile(payload) {
     return apiClient.patch('/auth/me/', payload);
+  },
+
+  async listServices() {
+    const data = await apiClient.get('/services/');
+    return Array.isArray(data) ? data : data?.results || [];
+  },
+
+  async createService(payload) {
+    return apiClient.post('/services/', payload);
+  },
+
+  async updateService(serviceId, payload) {
+    return apiClient.patch(`/services/${serviceId}/`, payload);
+  },
+
+  async deleteService(serviceId) {
+    return apiClient.delete(`/services/${serviceId}/`);
   }
 };

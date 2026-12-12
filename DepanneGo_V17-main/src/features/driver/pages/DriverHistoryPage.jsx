@@ -11,6 +11,7 @@ export default function DriverHistoryPage() {
     requestsLoading,
     refreshDriverRequests,
     setActiveRequest,
+    setRatingRequest,
     allProviders,
     setSelectedProvider
   } = useAppData();
@@ -23,13 +24,14 @@ export default function DriverHistoryPage() {
   const handleOpenRequest = (item) => {
     const req = item.raw;
     if (!req) return;
-    setActiveRequest(req);
     const provider = allProviders.find((p) => p.id === req.providerId);
     if (provider) setSelectedProvider(provider);
 
     if (req.status === 'COMPLETED') {
+      setRatingRequest(req);
       go('rating');
     } else if (!TERMINAL_REQUEST_STATUSES.includes(req.status)) {
+      setActiveRequest(req);
       go(req.providerType === 'DEPANNEUR' ? 'depanneur-live-tracking' : 'tracking');
     }
   };

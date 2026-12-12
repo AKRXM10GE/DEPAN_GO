@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardList,
+  MessageCircle,
   UserRound
 } from 'lucide-react';
 import { PageHeader } from '../../../app/layouts/AppLayout.jsx';
@@ -78,6 +79,11 @@ export default function DepanneurHomePage() {
           <button type="button" className="settings-row" onClick={() => go('worker-requests')}>
             <ClipboardList size={18} />
             <span>Demandes d'assistance reçues ({workerRequests.length})</span>
+            <ChevronRight size={17} />
+          </button>
+          <button type="button" className="settings-row" onClick={() => go('chat')}>
+            <MessageCircle size={18} />
+            <span>Messagerie clients</span>
             <ChevronRight size={17} />
           </button>
           <button type="button" className="settings-row" onClick={() => go('worker-history')}>
